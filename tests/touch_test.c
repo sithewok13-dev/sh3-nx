@@ -50,7 +50,7 @@ static int photos;
 void touch_save_photo(const unsigned char *rgba, int w, int h) { (void)rgba, (void)w, (void)h; photos++; }
 
 enum { B_FIRE, B_AIM, B_ACTION, B_LIGHT, B_MAP, B_ITEMS, B_MENU, B_CAMERA, B_CHEAT, B_UP, B_DOWN, B_LEFT, B_RIGHT, B_OK, B_BACK };
-enum { T_SENS, T_OPACITY, T_FPS, T_RATE, T_RES, T_CAMERA, T_CHEAT, T_ICON, T_CONTROLS, T_VIEW };
+enum { T_SENS, T_OPACITY, T_FPS, T_RATE, T_RES, T_CAMERA, T_CHEAT, T_CHEAT_BTN, T_ICON, T_CONTROLS, T_VIEW };
 
 static int W = 1280, H = 590, failures;
 static SDL_GameController *c;

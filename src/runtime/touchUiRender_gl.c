@@ -110,6 +110,7 @@ static const char* tr_fs =
     "        col = fill * clamp(d + 0.5, 0.0, 1.0);\n"
     "    } else if (k == 8) {\n" // image: a.xy = uv, a.z = radius in pixels; a circle of it, tinted by fill
     "        vec4 t = texture(u_img, v_a.xy);\n"
+    "        if (v_a.w > 0.5) t.rgb = vec3(dot(t.rgb, vec3(0.299, 0.587, 0.114)));\n"
     "        float c = cov(length(p) - v_a.z) * t.a * v_fill.a;\n"
     "        col = vec4(t.rgb * v_fill.rgb * c, c);\n"
     "    }\n"
@@ -349,7 +350,7 @@ static void tr_Item(const touchUiDrawList* l, const touchUiDrawItem* it, float k
                 v->px = xs[i]; v->py = ys[i];
                 v->lx = xs[i] - x; v->ly = ys[i] - y;
                 v->kind = TR_IMAGE;
-                v->a[0] = us[i]; v->a[1] = vs[i]; v->a[2] = r;
+                v->a[0] = us[i]; v->a[1] = vs[i]; v->a[2] = r; v->a[3] = (float)it->bRound;  /* 1: grey */
                 tr_Color(v->fill, it->fill);
             }
             static const int q[6] = { 0, 1, 2, 0, 2, 3 };

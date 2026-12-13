@@ -24,7 +24,7 @@ enum {
     TOUCHUI_DRAW_TRI,        // a filled triangle (x0, y0) (x1, y1) (x2, y2); edges not flagged in
                              // edgeMask (bit i: the edge opposite corner i) are inside a bigger shape: no smoothing there
     TOUCHUI_DRAW_IMAGE,      // the image set with touchUiRender_SetImage, in a circle centred on (x0, y0), radius r,
-                             // its colours multiplied by fill
+                             // its colours multiplied by fill (bRound 1: in grey)
     TOUCHUI_DRAW_TEXT,       // text (in the list's string pool) centred on (x0, y0), size points, each
                              // glyph's width times xscale; lines split at '\n'
 };

@@ -517,6 +517,14 @@ static void read_ini(void) {
 volatile int rt_game_loaded;
 void rt_game_setup(void) {
     read_ini();
+#ifdef SH2_IOS
+    /* A savedata/key.ini brought from a PC copy holds that PC's buttons, which the touch controls don't match: the
+     * run marker came out as MAP and the look drag turned nothing. Set aside once (key.ini.pc), the game makes its
+     * own defaults (game/sh3.c pad_defaults), the layout the touch controls press; a key.ini saved after that stays. */
+    if (!access("savedata/key.ini", F_OK) && access("savedata/key.ini.pc", F_OK) &&
+        !rename("savedata/key.ini", "savedata/key.ini.pc"))
+        rt_log("ios: savedata/key.ini from a PC set aside as key.ini.pc: the touch controls' layout instead");
+#endif
     load_exe("sh3.exe");
     game_init();
     rt_game_loaded = 1;
