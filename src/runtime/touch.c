@@ -693,25 +693,6 @@ static void draw_arrow(Circle c, int dir, int held, float alpha) {
     touchUiDraw_Polygon(&dl, tri, 3, touchUi_White(0.95f));
 }
 
-/* CHEAT, drawn as the Halo of the Sun (the Order's seal in Silent Hill 3): a ring, a smaller one inside, and
- * the little circles around it; red while the cheat is on. */
-static void draw_halo(Circle c, int held, int on, float alpha) {
-    touchUiColor red = touchUi_Rgba(0.75f, 0.10f, 0.08f, 1.0f);
-    dl.alpha = alpha * (held ? 1.0f : IDLE_ALPHA);
-    touchUiDraw_Circle(&dl, c.x, c.y, c.r, on ? touchUi_Rgba(0.55f, 0.05f, 0.04f, 0.45f) : held ? touchUi_White(0.35f) : touchUi_Black(0.35f),
-                       2.0f, on ? red : touchUi_White(0.85f));
-    touchUiColor ink = on ? touchUi_Rgba(0.95f, 0.80f, 0.75f, 1.0f) : touchUi_White(0.92f);
-    touchUiColor none = touchUi_Rgba(0, 0, 0, 0);
-    float r = c.r * 0.52f;
-    touchUiDraw_Circle(&dl, c.x, c.y, r, none, 1.4f, ink);
-    touchUiDraw_Circle(&dl, c.x, c.y, r * 0.45f, none, 1.2f, ink);
-    for (int i = 0; i < 8; i++) {
-        float a = i * 0.7853982f;
-        touchUiDraw_Circle(&dl, c.x + cosf(a) * r * 1.28f, c.y + sinf(a) * r * 1.28f, r * 0.17f, ink, 0, ink);
-        touchUiDraw_Line(&dl, c.x + cosf(a) * r * 0.45f, c.y + sinf(a) * r * 0.45f, c.x + cosf(a) * r, c.y + sinf(a) * r, 0.9f, ink);
-    }
-}
-
 /* CAMERA: a camera, its lens in the middle and the flash up in its corner; lit blue while bursting. */
 static void draw_camera(Circle c, int held, int lit, float alpha) {
     draw_button(c, "", held, lit, alpha, 8);
@@ -733,7 +714,7 @@ static void build(Uint32 now) {
         Circle c = button_at(b);
         float size = c.r >= 40 ? 15.0f : c.r >= 28 ? (strlen(btn_label[b]) > 4 ? 10.0f : 11.5f) : 8.5f;
         if (b == B_LIGHT) draw_flashlight(c, T.held[b], atomic_load(&T.light) == 2, alpha);
-        else if (b == B_CHEAT) draw_halo(c, T.held[b], cheat_get(), alpha);
+        else if (b == B_CHEAT) draw_button(c, "CHEAT", T.held[b], cheat_get(), alpha, 8.5f);  /* until the game's own symbol */
         else if (b == B_CAMERA) draw_camera(c, T.held[b], T.burst, camera_state() == CAM_FREEZE ? 1.0f : alpha);
         else if (b == B_MENU && camera_state() == CAM_FREEZE) {  /* frozen: an X, to carry on */
             draw_button(c, "", T.held[b], 0, 1.0f, 8);
