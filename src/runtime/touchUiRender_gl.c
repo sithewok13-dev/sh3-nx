@@ -18,7 +18,7 @@
 
 // The shapes, by their distance to their edge (in pixels): a pixel half in
 // is half covered
-enum { TR_CIRCLE = 1, TR_ARC, TR_WEDGE, TR_LINE, TR_RRECT, TR_TRI, TR_GLYPH };
+enum { TR_CIRCLE = 1, TR_ARC, TR_WEDGE, TR_LINE, TR_RRECT, TR_TRI, TR_GLYPH, TR_IMAGE };
 
 static const char* tr_vs =
     "in vec2 a_pos;\n"
@@ -42,6 +42,7 @@ static const char* tr_vs =
 
 static const char* tr_fs =
     "uniform sampler2D u_tex;\n"
+    "uniform sampler2D u_img;\n"
     "in vec2 v_local;\n"
     "in float v_kind;\n"
     "in vec4 v_a;\n"
@@ -107,6 +108,10 @@ static const char* tr_fs =
     "        float s = texture(u_tex, v_a.xy).r * 255.0;\n"
     "        float d = (s - 128.0) * (SPREAD / 127.0) * v_a.z;\n"
     "        col = fill * clamp(d + 0.5, 0.0, 1.0);\n"
+    "    } else if (k == 8) {\n" // image: a.xy = uv, a.z = radius in pixels; a circle of it, tinted by fill
+    "        vec4 t = texture(u_img, v_a.xy);\n"
+    "        float c = cov(length(p) - v_a.z) * t.a * v_fill.a;\n"
+    "        col = vec4(t.rgb * v_fill.rgb * c, c);\n"
     "    }\n"
     "    fragColor = col;\n"
     "}\n";
@@ -137,7 +142,9 @@ typedef struct {
 
 static struct {
     void* ctx;
-    GLuint prog, vao, vbo, ibo, tex;
+    GLuint prog, vao, vbo, ibo, tex, img;
+    GLint uImg;
+    unsigned char* imgPx; int imgW, imgH, imgDirty;  /* touchUiRender_SetImage's pixels, uploaded at the next draw */
     GLint uSize, uTex;
     trVtx* aVtx;
     int numVtx, capVtx;
@@ -329,10 +336,43 @@ static void tr_Item(const touchUiDrawList* l, const touchUiDrawItem* it, float k
             }
             break;
         }
+        case TOUCHUI_DRAW_IMAGE: {
+            if (!tr.imgPx) break;
+            const float x = it->x0 * k, y = it->y0 * k, r = it->r * k;
+            if (!tr_Reserve(4, 6)) return;
+            const float xs[4] = { x - r, x + r, x + r, x - r }, ys[4] = { y - r, y - r, y + r, y + r };
+            const float us[4] = { 0, 1, 1, 0 }, vs[4] = { 0, 0, 1, 1 };
+            const int b0 = tr.numVtx;
+            for (int i = 0; i < 4; i++) {
+                trVtx* v = &tr.aVtx[tr.numVtx++];
+                memset(v, 0, sizeof(*v));
+                v->px = xs[i]; v->py = ys[i];
+                v->lx = xs[i] - x; v->ly = ys[i] - y;
+                v->kind = TR_IMAGE;
+                v->a[0] = us[i]; v->a[1] = vs[i]; v->a[2] = r;
+                tr_Color(v->fill, it->fill);
+            }
+            static const int q[6] = { 0, 1, 2, 0, 2, 3 };
+            for (int i = 0; i < 6; i++) tr.aIdx[tr.numIdx++] = b0 + q[i];
+            break;
+        }
         default:
             break;
     }
 }
+
+void touchUiRender_SetImage(const unsigned char* rgba, int w, int h)
+{
+    free(tr.imgPx);
+    tr.imgPx = NULL;
+    if (rgba && w > 0 && h > 0 && (tr.imgPx = malloc((size_t)w * h * 4))) {
+        memcpy(tr.imgPx, rgba, (size_t)w * h * 4);
+        tr.imgW = w, tr.imgH = h;
+    }
+    tr.imgDirty = 1;
+}
+
+int touchUiRender_HasImage(void) { return tr.imgPx != NULL; }
 
 static int tr_Setup(void)
 {
@@ -340,7 +380,7 @@ static int tr_Setup(void)
     if (tr.prog && ctx == tr.ctx) return 1;
     if (tr.bFailed && ctx == tr.ctx) return 0;
     // a new context (the first, or the window was made again): everything anew
-    tr.prog = tr.vao = tr.vbo = tr.ibo = tr.tex = 0;
+    tr.prog = tr.vao = tr.vbo = tr.ibo = tr.tex = tr.img = 0;
     tr.ctx = ctx;
     tr.bFailed = 1;
 
@@ -381,6 +421,8 @@ static int tr_Setup(void)
     tr.prog = prog;
     tr.uSize = glGetUniformLocation(prog, "u_size");
     tr.uTex = glGetUniformLocation(prog, "u_tex");
+    tr.uImg = glGetUniformLocation(prog, "u_img");
+    tr.img = 0; tr.imgDirty = tr.imgPx != NULL;
 
     glGenVertexArrays(1, &tr.vao);
     glGenBuffers(1, &tr.vbo);
@@ -426,8 +468,10 @@ void touchUiRender_ContextLost(void)
         if (tr.vbo) glDeleteBuffers(1, &tr.vbo);
         if (tr.ibo) glDeleteBuffers(1, &tr.ibo);
         if (tr.tex) glDeleteTextures(1, &tr.tex);
+        if (tr.img) glDeleteTextures(1, &tr.img);
     }
-    tr.prog = tr.vao = tr.vbo = tr.ibo = tr.tex = 0;
+    tr.prog = tr.vao = tr.vbo = tr.ibo = tr.tex = tr.img = 0;
+    tr.imgDirty = tr.imgPx != NULL;
     tr.ctx = NULL;
     tr.bFailed = 0;
 }
@@ -445,7 +489,12 @@ void touchUiRender_Draw(const touchUiDrawList* pList, unsigned int fbo, int pxW,
     glGetIntegerv(GL_ACTIVE_TEXTURE, &activeTex);
     glActiveTexture(GL_TEXTURE0);
     glGetIntegerv(GL_TEXTURE_BINDING_2D, &tex);
-    glGetIntegerv(GL_SAMPLER_BINDING, &sampler);  /* (sh2-nx: the D3D8 layer's sampler objects would override the font's filtering) */
+    glGetIntegerv(GL_SAMPLER_BINDING, &sampler);
+    GLint tex1, sampler1;
+    glActiveTexture(GL_TEXTURE1);
+    glGetIntegerv(GL_TEXTURE_BINDING_2D, &tex1);
+    glGetIntegerv(GL_SAMPLER_BINDING, &sampler1);
+    glActiveTexture(GL_TEXTURE0);  /* (sh2-nx: the D3D8 layer's sampler objects would override the font's filtering) */
     /* the draw and read framebuffers apart: the D3D8 layer keeps its frame bound for reading (sh2-nx) */
     glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &fb);
     glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &readFb);
@@ -483,6 +532,24 @@ void touchUiRender_Draw(const touchUiDrawList* pList, unsigned int fbo, int pxW,
         glUseProgram(tr.prog);
         glUniform2f(tr.uSize, (float)pxW, (float)pxH);
         glUniform1i(tr.uTex, 0);
+        glUniform1i(tr.uImg, 1);
+        glActiveTexture(GL_TEXTURE1);
+        glBindSampler(1, 0);
+        if (tr.imgDirty) {
+            if (!tr.img) glGenTextures(1, &tr.img);
+            glBindTexture(GL_TEXTURE_2D, tr.img);
+            if (tr.imgPx) {
+                glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+                glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, tr.imgW, tr.imgH, 0, GL_RGBA, GL_UNSIGNED_BYTE, tr.imgPx);
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+            }
+            tr.imgDirty = 0;
+        }
+        glBindTexture(GL_TEXTURE_2D, tr.img);
+        glActiveTexture(GL_TEXTURE0);
         glBindTexture(GL_TEXTURE_2D, tr.tex);
         glBindSampler(0, 0);
         glBindVertexArray(tr.vao);
@@ -495,6 +562,10 @@ void touchUiRender_Draw(const touchUiDrawList* pList, unsigned int fbo, int pxW,
     glBindVertexArray((GLuint)vao);
     glBindBuffer(GL_ARRAY_BUFFER, (GLuint)abuf);
     glUseProgram((GLuint)prog);
+    glActiveTexture(GL_TEXTURE1);
+    glBindTexture(GL_TEXTURE_2D, (GLuint)tex1);
+    glBindSampler(1, (GLuint)sampler1);
+    glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, (GLuint)tex);
     glBindSampler(0, (GLuint)sampler);
     glActiveTexture((GLenum)activeTex);

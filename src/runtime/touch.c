@@ -704,7 +704,21 @@ static void draw_camera(Circle c, int held, int lit, float alpha) {
     touchUiDraw_Circle(&dl, x + w - 4.0f, y + 3.5f, 1.3f, ink, 0, ink);
 }
 
+/* CHEAT's picture, read once from the game files when the game is up (game thread, GL context current) */
+static void load_cheat_image(void) {
+    static int tried;
+    if (tried || !rt_game_loaded) return;
+    tried = 1;
+    unsigned char *px;
+    int w, h;
+    if (game_cheat_image(&px, &w, &h)) {
+        touchUiRender_SetImage(px, w, h);
+        free(px);
+    }
+}
+
 static void build(Uint32 now) {
+    load_cheat_image();
     touchUiDraw_Begin(&dl);
     float alpha = opacity_steps[T.opacity];
     int cursor = atomic_load(&T.screen) != SCREEN_PLAY;
@@ -714,7 +728,16 @@ static void build(Uint32 now) {
         Circle c = button_at(b);
         float size = c.r >= 40 ? 15.0f : c.r >= 28 ? (strlen(btn_label[b]) > 4 ? 10.0f : 11.5f) : 8.5f;
         if (b == B_LIGHT) draw_flashlight(c, T.held[b], atomic_load(&T.light) == 2, alpha);
-        else if (b == B_CHEAT) draw_button(c, "CHEAT", T.held[b], cheat_get(), alpha, 8.5f);  /* until the game's own symbol */
+        else if (b == B_CHEAT) {
+            if (touchUiRender_HasImage()) {  /* the game's own seal (game/emblem.c): dimmed off, full and red-ringed on */
+                int on = cheat_get();
+                dl.alpha = alpha * (T.held[b] || on ? 1.0f : IDLE_ALPHA);
+                touchUiDraw_Image(&dl, c.x, c.y, c.r - 1.5f, on ? touchUi_White(1.0f) : touchUi_Rgba(0.55f, 0.55f, 0.55f, 1.0f));
+                touchUiDraw_Circle(&dl, c.x, c.y, c.r, touchUi_Clear(), 2.0f,
+                                   on ? touchUi_Rgba(0.75f, 0.10f, 0.08f, 1.0f) : touchUi_White(0.85f));
+            } else
+                draw_button(c, "CHEAT", T.held[b], cheat_get(), alpha, 8.5f);  /* the game files gave no picture */
+        }
         else if (b == B_CAMERA) draw_camera(c, T.held[b], T.burst, camera_state() == CAM_FREEZE ? 1.0f : alpha);
         else if (b == B_MENU && camera_state() == CAM_FREEZE) {  /* frozen: an X, to carry on */
             draw_button(c, "", T.held[b], 0, 1.0f, 8);

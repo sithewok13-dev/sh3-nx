@@ -43,6 +43,14 @@ void touchUiDraw_Circle(touchUiDrawList* l, float x, float y, float r, touchUiCo
     it->stroke = touchUiDraw_Fade(l, border);
 }
 
+void touchUiDraw_Image(touchUiDrawList* l, float x, float y, float r, touchUiColor tint)
+{
+    touchUiDrawItem* it = touchUiDraw_Add(l, TOUCHUI_DRAW_IMAGE);
+    if (!it) return;
+    it->x0 = x; it->y0 = y; it->r = r;
+    it->fill = touchUiDraw_Fade(l, tint);
+}
+
 void touchUiDraw_Arc(touchUiDrawList* l, float x, float y, float r, float lw, float a0, float sweep, int bRound, touchUiColor c)
 {
     if (sweep <= 0.0f) return;

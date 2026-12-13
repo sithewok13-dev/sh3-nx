@@ -39,3 +39,5 @@ jobs:
         run: CC=clang tests/run-touch-test.sh
       - name: The game-file importer unpacks zips
         run: CC=clang tests/run-unzip-test.sh
+      - name: CHEAT's picture is read from the game files
+        run: CC=clang tests/run-emblem-test.sh

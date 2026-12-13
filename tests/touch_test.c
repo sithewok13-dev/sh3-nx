@@ -35,6 +35,8 @@ int game_pause_tap(float y480) { pause_y = y480; pause_taps++; return y480 >= 21
 static int light = 1;  /* the flashlight: had, off */
 int game_flashlight_on(void) { return light; }
 static int world = 1;
+int game_cheat_image(unsigned char **p, int *w, int *h) { (void)w; (void)h; *p = 0; return 0; }
+volatile int rt_game_loaded = 1;
 int game_in_world(void) { return world; }
 /* the camera (camera.c), faked: what the controls asked of it */
 static int cam_state, cam_started, cam_shots, cam_stops;

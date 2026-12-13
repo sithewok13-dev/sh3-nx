@@ -23,6 +23,8 @@ enum {
     TOUCHUI_DRAW_RRECT,      // (x0, y0) top left, w x h, corner radius r; fill, then a border lw wide inside
     TOUCHUI_DRAW_TRI,        // a filled triangle (x0, y0) (x1, y1) (x2, y2); edges not flagged in
                              // edgeMask (bit i: the edge opposite corner i) are inside a bigger shape: no smoothing there
+    TOUCHUI_DRAW_IMAGE,      // the image set with touchUiRender_SetImage, in a circle centred on (x0, y0), radius r,
+                             // its colours multiplied by fill
     TOUCHUI_DRAW_TEXT,       // text (in the list's string pool) centred on (x0, y0), size points, each
                              // glyph's width times xscale; lines split at '\n'
 };
@@ -66,6 +68,7 @@ void touchUiDraw_RRect(touchUiDrawList* l, float x, float y, float w, float h, f
 void touchUiDraw_Tri(touchUiDrawList* l, float x0, float y0, float x1, float y1, float x2, float y2, int edgeMask, touchUiColor c);
 // A simple polygon (n points, either way round), filled
 void touchUiDraw_Polygon(touchUiDrawList* l, const float* aXY, int n, touchUiColor c);
+void touchUiDraw_Image(touchUiDrawList* l, float x, float y, float r, touchUiColor tint);
 void touchUiDraw_Text(touchUiDrawList* l, const char* text, float x, float y, float size, float xscale, touchUiColor c);
 
 // Text measuring (the label font's metrics: touchUiFont.h). Width of the
