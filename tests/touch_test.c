@@ -35,7 +35,7 @@ int game_pause_tap(float y480) { pause_y = y480; pause_taps++; return y480 >= 21
 static int light = 1;  /* the flashlight: had, off */
 int game_flashlight_on(void) { return light; }
 static int world = 1;
-int game_cheat_image(unsigned char **p, int *w, int *h) { (void)w; (void)h; *p = 0; return 0; }
+int game_cheat_image(int which, unsigned char **p, int *w, int *h) { (void)which; (void)w; (void)h; *p = 0; return 0; }
 volatile int rt_game_loaded = 1;
 int game_in_world(void) { return world; }
 /* the camera (camera.c), faked: what the controls asked of it */
@@ -50,7 +50,7 @@ static int photos;
 void touch_save_photo(const unsigned char *rgba, int w, int h) { (void)rgba, (void)w, (void)h; photos++; }
 
 enum { B_FIRE, B_AIM, B_ACTION, B_LIGHT, B_MAP, B_ITEMS, B_MENU, B_CAMERA, B_CHEAT, B_UP, B_DOWN, B_LEFT, B_RIGHT, B_OK, B_BACK };
-enum { T_SENS, T_OPACITY, T_FPS, T_RATE, T_RES, T_CAMERA, T_CHEAT, T_CONTROLS, T_VIEW };
+enum { T_SENS, T_OPACITY, T_FPS, T_RATE, T_RES, T_CAMERA, T_CHEAT, T_ICON, T_CONTROLS, T_VIEW };
 
 static int W = 1280, H = 590, failures;
 static SDL_GameController *c;

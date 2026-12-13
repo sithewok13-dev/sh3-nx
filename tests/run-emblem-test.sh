@@ -1,5 +1,5 @@
 #!/bin/sh
-# game/emblem.c against made-up game files (no game data): an arc.arc index naming data/tmp/czGB.tex in the archive
+# game/emblem.c (CHEAT's ICON pictures) against made-up game files (no game data): an arc.arc index naming data/tmp/czGB.tex in the archive
 # bgcz, and a bgcz.arc whose seventh texture is 512x1024 BGRA with the crop square red and its corner green.
 set -e
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -35,22 +35,27 @@ cat > "$OUT/t.c" <<'C'
 #include <stdio.h>
 #include <unistd.h>
 void rt_log(const char *f, ...) { va_list a; va_start(a, f); vprintf(f, a); va_end(a); puts(""); }
-int game_cheat_image(unsigned char **rgba, int *w, int *h);
+int game_cheat_image(int which, unsigned char **rgba, int *w, int *h);
 int main(int argc, char **argv) {
     unsigned char *p; int w, h, fails = 0;
     if (argc < 2 || chdir(argv[1])) return 2;
 #define CHECK(what, ok) do { int o_ = (ok); printf("  %s  %s\n", o_ ? "ok  " : "FAIL", what); fails += !o_; } while (0)
-    CHECK("the picture is found", game_cheat_image(&p, &w, &h));
+    CHECK("ICON 1: the picture is found", game_cheat_image(0, &p, &w, &h));
     if (fails) return 1;
     const unsigned char *m = p + 4 * (64 * w + 64);
     CHECK("128 x 128", w == 128 && h == 128);
     CHECK("BGRA becomes RGBA, opaque", m[0] == 200 && m[1] == 20 && m[2] == 10 && m[3] == 255);
     CHECK("the crop starts at (24, 256): its green corner shows", p[1] > 20);
+    unsigned char *q;
+    CHECK("ICON 4: the same as a shape, white, its plain middle clear", game_cheat_image(3, &q, &w, &h) &&
+          q[4 * (64 * w + 64)] == 255 && q[4 * (64 * w + 64) + 3] == 0 && q[3] > 0);
+    CHECK("ICON 2: its textures aren't 512 x 512 here, so nothing", !game_cheat_image(1, &q, &w, &h));
+    CHECK("ICON 3: no pic.arc here, so nothing", !game_cheat_image(2, &q, &w, &h));
     puts(fails ? "FAILED" : "PASS");
     return fails != 0;
 }
 C
 sed -e 's|#include "../runtime/rt.h"|#include <stdint.h>\nvoid rt_log(const char *, ...);|' "$ROOT/src/game/emblem.c" > "$OUT/emblem.c"
-${CC:-cc} -std=gnu17 -O1 "$OUT/t.c" "$OUT/emblem.c" -lz -o "$OUT/emblem-test"
+${CC:-cc} -std=gnu17 -O1 "$OUT/t.c" "$OUT/emblem.c" -lz -lm -o "$OUT/emblem-test"
 "$OUT/emblem-test" "$OUT/game"
 mkdir -p "$OUT/none" && ! "$OUT/emblem-test" "$OUT/none" >/dev/null && echo "  ok    no game files: no picture (the label stays)"
