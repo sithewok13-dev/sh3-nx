@@ -11,6 +11,7 @@
 #include "../runtime/rt.h"
 #include "../runtime/host.h"
 #include <math.h>
+#include <string.h>
 
 #define PLAYER_PTR   0x0712C100u
 #define RENDER_MODE  0x0081FAB5u
@@ -27,7 +28,46 @@ void controls_set_classic(int on) {
 
 /* Game thread, once per presented frame (d3d8.c): holds the tray's choice, so the game's options can't undo it. */
 static void frame_rate_tick(void);
+/* ---- a probe for the flashlight's switch (not found in the code yet) ----
+ * Each press of the touch overlay's LIGHT (touch.c calls game_light_pressed) snapshots the player object and two
+ * stretches of the game's globals; 45 frames later the bytes that went between 0, 1 and 2 are written to sh3.log
+ * ("light probe"), so a few presses on the phone show which one is the light. */
+#include <stdlib.h>
+static volatile int light_presses;
+void game_light_pressed(void) { light_presses++; }
+static const struct { uint32_t at, len; } probe_areas[] = {{0, 0x800} /* the player object */, {0x00BC0000u, 0x20000}, {0x070E0000u, 0x50000}};
+#define N_PROBE (int)(sizeof probe_areas / sizeof *probe_areas)
+static void light_probe_tick(void) {
+    static int seen, wait;
+    static uint8_t *snap[N_PROBE];
+    static uint32_t base[N_PROBE];
+    if (!rt_game_loaded) return;
+    if (light_presses != seen) {
+        seen = light_presses, wait = 45;
+        for (int i = 0; i < N_PROBE; i++) {
+            base[i] = probe_areas[i].at ? probe_areas[i].at : MEM32(PLAYER_PTR);
+            if (!snap[i]) snap[i] = malloc(probe_areas[i].len);
+            if (snap[i] && base[i] >= 0x10000u && (uint64_t)base[i] + probe_areas[i].len <= host_arena_bytes)
+                memcpy(snap[i], GPTR(base[i]), probe_areas[i].len);
+            else base[i] = 0;
+        }
+        return;
+    }
+    if (!wait || --wait) return;
+    char line[512];
+    int n = snprintf(line, sizeof line, "light probe (press %d):", seen);
+    for (int i = 0; i < N_PROBE && n < (int)sizeof line - 24; i++) {
+        if (!base[i] || !snap[i]) continue;
+        const uint8_t *now = GPTR(base[i]);
+        for (uint32_t k = 0; k < probe_areas[i].len && n < (int)sizeof line - 24; k++)
+            if (snap[i][k] != now[k] && snap[i][k] <= 2 && now[k] <= 2)
+                n += snprintf(line + n, sizeof line - n, " %s%X:%d>%d", i ? "" : "P+", i ? base[i] + k : k, snap[i][k], now[k]);
+    }
+    rt_log("%s", line);
+}
+
 void controls_tick(void) {
+    light_probe_tick();
     frame_rate_tick();
     if (!chosen || !rt_game_loaded || !MEM32(PLAYER_PTR)) return;
     uint8_t want = classic ? 0 : 1;

@@ -499,6 +499,7 @@ void touch_event(const SDL_Event *e) {
                 else T.tray = T.camopts = 0;
             } else if ((b = button_hit(x, y)) >= 0) {
                 kind = b == B_MENU ? F_MENU : F_BUTTON, idx = b;
+                if (b == B_LIGHT) game_light_pressed();
             } else if (atomic_load(&T.screen) == SCREEN_PLAY) {
                 kind = x < T.w * STICK_SIDE ? F_STICK : F_LOOK;
                 for (int i = 0; i < MAX_FINGERS; i++)  /* a second finger on the stick's side looks */

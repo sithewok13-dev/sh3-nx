@@ -37,6 +37,7 @@ int game_flashlight_on(void) { return light; }
 static int world = 1;
 int game_cheat_image(int which, unsigned char **p, int *w, int *h) { (void)which; (void)w; (void)h; *p = 0; return 0; }
 volatile int rt_game_loaded = 1;
+void game_light_pressed(void) {}
 int game_in_world(void) { return world; }
 /* the camera (camera.c), faked: what the controls asked of it */
 static int cam_state, cam_started, cam_shots, cam_stops;

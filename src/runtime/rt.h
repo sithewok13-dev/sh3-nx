@@ -141,6 +141,7 @@ int game_screen(void);                        /* game/controls.c: which screen t
 int game_pause_tap(float y480);               /* a tap on the pause menu: its row picked (1) or nothing there (0) */
 int game_set_frame_rate(int fps);             /* game/controls.c: 60 or 30 (0 only asks); 1 done, 0 not, -1 never */
 int game_cheat_image(int which, unsigned char **rgba, int *w, int *h);  /* game/emblem.c: CHEAT's picture (ICON) from the game files */
+void game_light_pressed(void);                /* game/controls.c: LIGHT pressed (the flashlight probe) */
 int game_in_world(void);                      /* game/controls.c: James is in a room (not the title) */
 int game_flashlight_on(void);                 /* game/controls.c: 0 James has none yet, 1 off, 2 on */
 int game_frame_size(int *w, int *h);          /* game/controls.c: the frame the cursor is measured in (0: none yet) */
