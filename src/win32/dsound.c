@@ -78,12 +78,39 @@ void ds_track_write(const float *lr, int frames) {
 void ds_track_clear(void) { if (mx) { SDL_LockMutex(mx); track_rd = track_wr; SDL_UnlockMutex(mx); } }
 void ds_track_pause(int on) { track_paused = on; }
 
+/* The touch overlay's own sounds (touch_sound.c), mixed in here: iOS gives an app one sound output, and the
+ * game's is it. Mono at OUT_RATE; they play while the game's sound is held (the camera's freeze). */
+static float *over;
+static int over_n, over_at, held;
+int dsound_overlay(const float *mono48k, int n) {
+    if (!audio || !mono48k || n <= 0) return 0;
+    int m = (int)((int64_t)n * OUT_RATE / 48000);
+    float *s = malloc(sizeof *s * (m ? m : 1));
+    if (!s) return 0;
+    for (int i = 0; i < m; i++) {
+        double p = (double)i * 48000 / OUT_RATE;
+        int k = (int)p;
+        float t = (float)(p - k), a = mono48k[k], b = k + 1 < n ? mono48k[k + 1] : a;
+        s[i] = a + (b - a) * t;
+    }
+    SDL_LockMutex(mx);
+    free(over);
+    over = s, over_n = m, over_at = 0;
+    SDL_UnlockMutex(mx);
+    return 1;
+}
+
 static void mix(void *ud, Uint8 *stream, int len) {
     (void)ud;
     float *out = (float *)stream;
     int frames = len / 8;
     memset(out, 0, len);
     SDL_LockMutex(mx);
+    for (int f = 0; over && f < frames && over_at < over_n; f++, over_at++) {
+        out[2 * f] += over[over_at];
+        out[2 * f + 1] += over[over_at];
+    }
+    if (held) frames = 0;  /* the game's sound stays where it is */
     for (int f = 0; f < frames && !track_paused && track_rd != track_wr; f++, track_rd++) {
         out[2 * f] = track[2 * (track_rd % TRACK_FRAMES)];
         out[2 * f + 1] = track[2 * (track_rd % TRACK_FRAMES) + 1];
@@ -123,6 +150,7 @@ static void mix(void *ud, Uint8 *stream, int len) {
                 if (b->notify_off[n] == 0xFFFFFFFFu) rt_signal_event(b->notify_ev[n]);  /* DSBPN_OFFSETSTOP */
     }
     SDL_UnlockMutex(mx);
+    frames = len / 8;
     for (int i = 0; i < frames * 2; i++) out[i] = out[i] > 1 ? 1 : out[i] < -1 ? -1 : out[i];
     static FILE *wav;  /* debugging: SH3_WAV=file records the mix as raw float32 stereo at OUT_RATE */
     if (!wav && getenv("SH3_WAV")) wav = fopen(getenv("SH3_WAV"), "wb");
@@ -456,5 +484,8 @@ WINAPI(DirectSoundCreate8, "DSOUND#11", 3) {
 
 /* The camera's freeze (runtime/camera.c): the game's sound stops where it is and carries on from there. */
 void dsound_pause(int on) {
-    if (audio) SDL_PauseAudioDevice(audio, on);
+    if (!mx) return;
+    SDL_LockMutex(mx);
+    held = on;  /* not the device: the overlay's sounds (the shutter) still play */
+    SDL_UnlockMutex(mx);
 }

@@ -78,6 +78,7 @@ static SDL_AudioDeviceID dev;
 
 static void play(float *s, int n) {
     if (!s) return;
+    if (!dev && dsound_overlay(s, n)) { free(s); return; }  /* into the game's own sound (iOS: one output) */
     if (!dev) {
         if (!SDL_WasInit(SDL_INIT_AUDIO) && SDL_InitSubSystem(SDL_INIT_AUDIO)) { free(s); return; }
         SDL_AudioSpec want = {.freq = RATE, .format = AUDIO_F32SYS, .channels = 1, .samples = 1024};

@@ -132,6 +132,10 @@ static uint32_t image_lo, image_hi;  /* the loaded exe */
 typedef struct { uint32_t cls, req, magic, pad; } BlockHdr;
 #define BLOCK_MAGIC 0x53483248u
 static uint32_t heap_top = HEAP_LO, heap_committed = HEAP_LO, free_head[33];
+/* What's committed of guest memory (the flashlight probe in game/controls.c reads within it). */
+void rt_mem_extent(uint32_t *img_lo, uint32_t *img_hi, uint32_t *heap_lo, uint32_t *heap_hi) {
+    *img_lo = image_lo, *img_hi = image_hi, *heap_lo = HEAP_LO, *heap_hi = heap_committed;
+}
 #define HEAP_COMMIT_STEP (8u << 20)
 static pthread_mutex_t heap_mx = PTHREAD_MUTEX_INITIALIZER;
 

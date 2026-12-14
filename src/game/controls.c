@@ -29,41 +29,63 @@ void controls_set_classic(int on) {
 /* Game thread, once per presented frame (d3d8.c): holds the tray's choice, so the game's options can't undo it. */
 static void frame_rate_tick(void);
 /* ---- a probe for the flashlight's switch (not found in the code yet) ----
- * Each press of the touch overlay's LIGHT (touch.c calls game_light_pressed) snapshots the player object and two
- * stretches of the game's globals; 45 frames later the bytes that went between 0, 1 and 2 are written to sh3.log
- * ("light probe"), so a few presses on the phone show which one is the light. */
+ * Each press of the touch overlay's LIGHT (touch.c calls game_light_pressed) is followed, 45 frames later, by a
+ * snapshot of the exe's globals past its code, the big table at 0x07000000 and the start of the heap. Snapshots
+ * after odd and after even presses are kept apart; a byte stays a candidate while it reads the same after every
+ * press of one parity and differs between the two, the way a light switch does. sh3.log gets the count and the
+ * first candidates after each press ("light probe"), so six or so presses while walking narrow it down. */
 #include <stdlib.h>
 static volatile int light_presses;
 void game_light_pressed(void) { light_presses++; }
-static const struct { uint32_t at, len; } probe_areas[] = {{0, 0x800} /* the player object */, {0x00BC0000u, 0x20000}, {0x070E0000u, 0x50000}};
-#define N_PROBE (int)(sizeof probe_areas / sizeof *probe_areas)
+extern uint32_t g_xbox_code_hi;  /* rt_core.c: the end of the exe's code */
+#define N_PROBE 3
 static void light_probe_tick(void) {
-    static int seen, wait;
-    static uint8_t *snap[N_PROBE];
-    static uint32_t base[N_PROBE];
-    if (!rt_game_loaded) return;
-    if (light_presses != seen) {
-        seen = light_presses, wait = 45;
-        for (int i = 0; i < N_PROBE; i++) {
-            base[i] = probe_areas[i].at ? probe_areas[i].at : MEM32(PLAYER_PTR);
-            if (!snap[i]) snap[i] = malloc(probe_areas[i].len);
-            if (snap[i] && base[i] >= 0x10000u && (uint64_t)base[i] + probe_areas[i].len <= host_arena_bytes)
-                memcpy(snap[i], GPTR(base[i]), probe_areas[i].len);
-            else base[i] = 0;
-        }
-        return;
-    }
+    static int seen, wait, have[2], started, failed;
+    static uint32_t lo[N_PROBE], len[N_PROBE], total;
+    static uint8_t *snap[2], *cand;  /* snap[parity]: the areas end to end; cand: a bit a byte */
+    if (!rt_game_loaded || failed) return;
+    if (light_presses != seen) { seen = light_presses, wait = 45; return; }
     if (!wait || --wait) return;
-    char line[512];
-    int n = snprintf(line, sizeof line, "light probe (press %d):", seen);
-    for (int i = 0; i < N_PROBE && n < (int)sizeof line - 24; i++) {
-        if (!base[i] || !snap[i]) continue;
-        const uint8_t *now = GPTR(base[i]);
-        for (uint32_t k = 0; k < probe_areas[i].len && n < (int)sizeof line - 24; k++)
-            if (snap[i][k] != now[k] && snap[i][k] <= 2 && now[k] <= 2)
-                n += snprintf(line + n, sizeof line - n, " %s%X:%d>%d", i ? "" : "P+", i ? base[i] + k : k, snap[i][k], now[k]);
+    if (!started) {
+        uint32_t il, ih, hl, hh;
+        rt_mem_extent(&il, &ih, &hl, &hh);
+        uint32_t want[N_PROBE][2] = {{g_xbox_code_hi, 0x00E00000u}, {0x07000000u, 0x07400000u}, {hl, hl + 0x01000000u}};
+        for (int i = 0; i < N_PROBE; i++) {
+            uint32_t a = want[i][0], z = want[i][1];
+            uint32_t top = i < 2 ? ih : hh;
+            if (a < il && i < 2) a = il;
+            if (z > top) z = top;
+            lo[i] = a, len[i] = z > a ? z - a : 0, total += len[i];
+        }
+        snap[0] = malloc(total), snap[1] = malloc(total), cand = malloc(total / 8 + 1);
+        if (!snap[0] || !snap[1] || !cand) { failed = 1; rt_log("light probe: no memory for %u bytes", total * 2); return; }
+        memset(cand, 0xFF, total / 8 + 1);
+        started = 1;
+        rt_log("light probe: watching %u bytes (%08X+%X, %08X+%X, %08X+%X)", total, lo[0], len[0], lo[1], len[1], lo[2], len[2]);
     }
-    rt_log("%s", line);
+    int par = seen & 1;
+    uint8_t *same = snap[par], *other = snap[!par];
+    uint32_t n_cand = 0, o = 0;
+    char line[640];
+    int n = snprintf(line, sizeof line, "light probe (press %d):", seen);
+    for (int i = 0; i < N_PROBE; i++) {
+        const uint8_t *now = GPTR(lo[i]);
+        for (uint32_t k = 0; k < len[i]; k++, o++) {
+            uint8_t v = now[k];
+            if (cand[o >> 3] & (1 << (o & 7))) {
+                int keep = (!have[par] || same[o] == v) && (!have[!par] || other[o] != v);
+                if (!keep) cand[o >> 3] &= ~(1 << (o & 7));
+                else if (have[0] || have[1]) {
+                    if (have[!par] && ++n_cand <= 40 && n < (int)sizeof line - 24)
+                        n += snprintf(line + n, sizeof line - n, " %X:%d/%d", lo[i] + k, other[o], v);
+                }
+            }
+            same[o] = v;
+        }
+    }
+    have[par] = 1;
+    if (have[!par]) rt_log("%s (%u left)", line, n_cand);
+    else rt_log("light probe (press %d): first snapshot", seen);
 }
 
 void controls_tick(void) {

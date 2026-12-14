@@ -125,6 +125,7 @@ void camera_stop(void);                       /* ends a freeze */
 int camera_state(void);                       /* 0, or the CAM_* asked for or running */
 void camera_orbit(float dx, float dy, float w);  /* a freeze's drag, in points, across a screen w wide */
 void camera_zoom(float factor);              /* a freeze's pinch: >1 the fingers moved apart */
+int dsound_overlay(const float *mono48k, int n);  /* dsound.c: a touch sound mixed into the game's (0: no game sound yet) */
 void dsound_pause(int on);                    /* dsound.c: the game's sound held (the camera's freeze) */
 int game_player_head(float head[3], float facing[3]);
 void game_set_free_camera(int mode);          /* game/sh3.c: VIEW in the tray: 0 FIXED, 1 SHOULDER, 2 BEHIND */  /* game/controls.c: Heather's head and facing (world) */
@@ -141,6 +142,7 @@ int game_screen(void);                        /* game/controls.c: which screen t
 int game_pause_tap(float y480);               /* a tap on the pause menu: its row picked (1) or nothing there (0) */
 int game_set_frame_rate(int fps);             /* game/controls.c: 60 or 30 (0 only asks); 1 done, 0 not, -1 never */
 int game_cheat_image(int which, unsigned char **rgba, int *w, int *h);  /* game/emblem.c: CHEAT's picture (ICON) from the game files */
+void rt_mem_extent(uint32_t *img_lo, uint32_t *img_hi, uint32_t *heap_lo, uint32_t *heap_hi);  /* rt_core.c */
 void game_light_pressed(void);                /* game/controls.c: LIGHT pressed (the flashlight probe) */
 int game_in_world(void);                      /* game/controls.c: James is in a room (not the title) */
 int game_flashlight_on(void);                 /* game/controls.c: 0 James has none yet, 1 off, 2 on */
