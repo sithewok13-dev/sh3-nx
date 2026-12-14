@@ -106,7 +106,10 @@ int main(int argc, char **argv) {
     if (!rt_window || !SDL_GL_CreateContext(rt_window)) { printf("no GL ES window: %s\n", SDL_GetError()); return 1; }
     SDL_GL_GetDrawableSize(rt_window, &W, &H);
 
+    /* (VIEW is BEHIND on a first launch: the checks below start from FIXED, as a saved touch.cfg can have it) */
+    { FILE *f = fopen("touch.cfg", "w"); if (f) fputs("camview=0\n", f), fclose(f); }
     touch_init();
+    check("VIEW from touch.cfg (camview=0: FIXED)", free_cam == 0);
     touch_draw();  /* (the overlay learns the game's state as it draws, each frame on the phone) */
     check("modern controls by default", classic == 0);
     check("60 frames a second by default", rate == 60);

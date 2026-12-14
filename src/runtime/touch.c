@@ -132,13 +132,13 @@ static struct {
     float run_x, run_y;             /* while running, the double arrow: just outside the ring, the way he runs */
     atomic_int world;               /* James is in the game (game_in_world): the top row's game buttons show */
     atomic_int light;               /* the flashlight: 0 not had yet, 1 off, 2 on (touch_draw reads the game) */
-} T = {.mx = PTHREAD_MUTEX_INITIALIZER, .tap_a = 1, .sens = 1, .visible = 1, .res = 1, .photo = 1, .selfies = 1, .freeze = 1};
+} T = {.mx = PTHREAD_MUTEX_INITIALIZER, .tap_a = 1, .sens = 1, .visible = 1, .res = 1, .photo = 1, .selfies = 1, .freeze = 1, .view = 2};
 
 /* ---- settings ---- */
 static void save_settings(void) {
     FILE *f = fopen("touch.cfg", "w");
     if (!f) return;
-    fprintf(f, "look=%d\nopacity=%d\nfps=%d\ncamera=%d\nclassic=%d\nrate30=%d\nquality=%d\nphoto=%d\nselfies=%d\nfreeze=%d\nview=%d\nicon=%d\nhidecheat=%d\n",
+    fprintf(f, "look=%d\nopacity=%d\nfps=%d\ncamera=%d\nclassic=%d\nrate30=%d\nquality=%d\nphoto=%d\nselfies=%d\nfreeze=%d\ncamview=%d\nicon=%d\nhidecheat=%d\n",
             T.sens, T.opacity, T.show_fps, T.camera, T.classic, T.rate30, T.res, T.photo, T.selfies, T.freeze, T.view, T.icon, T.hide_cheat);
     fclose(f);
 }
@@ -158,7 +158,8 @@ static void load_settings(void) {
         else if (sscanf(line, "photo=%d", &v) == 1 && v >= 1 && v <= 3) T.photo = v;
         else if (sscanf(line, "selfies=%d", &v) == 1 && v >= 0 && v <= 2) T.selfies = v;
         else if (sscanf(line, "freeze=%d", &v) == 1) T.freeze = !!v;
-        else if (sscanf(line, "view=%d", &v) == 1 && v >= 0 && v <= 2) T.view = v;  /* 0 FIXED, 1 SHOULDER, 2 BEHIND */
+        /* VIEW: 0 FIXED, 1 SHOULDER, 2 BEHIND (the default); stored as camview=, so an older view= (FIXED by default then) is ignored */
+        else if (sscanf(line, "camview=%d", &v) == 1 && v >= 0 && v <= 2) T.view = v;
         else if (sscanf(line, "icon=%d", &v) == 1 && v >= 0 && v < 6) T.icon = v;
         else if (sscanf(line, "hidecheat=%d", &v) == 1) T.hide_cheat = !!v;
     }
@@ -854,7 +855,7 @@ static void build(Uint32 now) {
             case T_OPACITY: snprintf(label, sizeof label, "OPAC\n%d%%", (int)(opacity_steps[T.opacity] * 100)); break;
             case T_FPS: snprintf(label, sizeof label, "FPS"); lit = T.show_fps; break;
             case T_CAMERA: snprintf(label, sizeof label, "CAM"); lit = T.camera; break;
-            case T_CHEAT: snprintf(label, sizeof label, "CHEAT"); lit = cheat_get(); break;
+            case T_CHEAT: snprintf(label, sizeof label, "CHEAT\n%s", cheat_get() ? "ON" : "OFF"); lit = cheat_get(); break;
             case T_CONTROLS: snprintf(label, sizeof label, "CTRL\n%s", T.classic ? "CLASSIC" : "MODERN"); break;
             case T_VIEW: {
                 static const char *const views[3] = {"FIXED", "SHLDR", "BEHIND"};
@@ -862,7 +863,7 @@ static void build(Uint32 now) {
                 break;
             }
             case T_ICON: snprintf(label, sizeof label, "ICON\n%d", T.icon + 1); dim = !touchUiRender_HasImage() || T.hide_cheat; break;
-            case T_CHEAT_BTN: snprintf(label, sizeof label, "BTN\n%s", T.hide_cheat ? "HIDE" : "SHOW"); lit = !T.hide_cheat; break;
+            case T_CHEAT_BTN: snprintf(label, sizeof label, "CHEAT\n%s", T.hide_cheat ? "HIDDEN" : "SHOWN"); lit = !T.hide_cheat; break;
             case T_RATE: {
                 int can = game_set_frame_rate(0) >= 0;
                 snprintf(label, sizeof label, "RATE\n%d", T.rate30 || !can ? 30 : 60); lit = !T.rate30 && can; dim = !can;
