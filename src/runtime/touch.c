@@ -158,7 +158,7 @@ static void load_settings(void) {
         else if (sscanf(line, "photo=%d", &v) == 1 && v >= 1 && v <= 3) T.photo = v;
         else if (sscanf(line, "selfies=%d", &v) == 1 && v >= 0 && v <= 2) T.selfies = v;
         else if (sscanf(line, "freeze=%d", &v) == 1) T.freeze = !!v;
-        else if (sscanf(line, "view=%d", &v) == 1) T.view = !!v;
+        else if (sscanf(line, "view=%d", &v) == 1 && v >= 0 && v <= 2) T.view = v;  /* 0 FIXED, 1 SHOULDER, 2 BEHIND */
         else if (sscanf(line, "icon=%d", &v) == 1 && v >= 0 && v < 6) T.icon = v;
         else if (sscanf(line, "hidecheat=%d", &v) == 1) T.hide_cheat = !!v;
     }
@@ -419,7 +419,7 @@ static void use_tray(int t) {
     case T_CAMERA: T.camera = !T.camera; T.tray = T.camopts = 0; break;  /* on letting go: held, it opens CAM's options */
     case T_CHEAT: toggle_cheat(); T.tray = 0; break;
     case T_CONTROLS: T.classic = !T.classic; controls_set_classic(T.classic); break;
-    case T_VIEW: T.view = !T.view; game_set_free_camera(T.view); break;
+    case T_VIEW: T.view = (T.view + 1) % 3; game_set_free_camera(T.view); break;  /* FIXED, SHOULDER, BEHIND */
     case T_ICON: T.icon = (T.icon + 1) % 6; break;
     case T_CHEAT_BTN: T.hide_cheat = !T.hide_cheat; break;  /* the picture changes at the next frame (load_cheat_image) */
     case T_RATE: if (game_set_frame_rate(T.rate30 ? 60 : 30) > 0) T.rate30 = !T.rate30; break;
@@ -856,7 +856,11 @@ static void build(Uint32 now) {
             case T_CAMERA: snprintf(label, sizeof label, "CAM"); lit = T.camera; break;
             case T_CHEAT: snprintf(label, sizeof label, "CHEAT"); lit = cheat_get(); break;
             case T_CONTROLS: snprintf(label, sizeof label, "CTRL\n%s", T.classic ? "CLASSIC" : "MODERN"); break;
-            case T_VIEW: snprintf(label, sizeof label, "VIEW\n%s", T.view ? "FREE" : "FIXED"); lit = T.view; break;
+            case T_VIEW: {
+                static const char *const views[3] = {"FIXED", "SHLDR", "BEHIND"};
+                snprintf(label, sizeof label, "VIEW\n%s", views[T.view]); lit = T.view != 0;
+                break;
+            }
             case T_ICON: snprintf(label, sizeof label, "ICON\n%d", T.icon + 1); dim = !touchUiRender_HasImage() || T.hide_cheat; break;
             case T_CHEAT_BTN: snprintf(label, sizeof label, "BTN\n%s", T.hide_cheat ? "HIDE" : "SHOW"); lit = !T.hide_cheat; break;
             case T_RATE: {

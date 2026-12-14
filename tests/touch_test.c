@@ -589,7 +589,7 @@ int main(int argc, char **argv) {
     at(-T_VIEW - 1, &x, &y);
     finger(SDL_FINGERDOWN, 35, x, y);
     finger(SDL_FINGERUP, 35, x, y);
-    check("VIEW: FREE", free_cam == 1);
+    check("VIEW: SHOULDER first (then BEHIND, then FIXED)", free_cam == 1);
     finger(SDL_FINGERDOWN, 38, 600, 300);  /* (VIEW keeps the tray open: this closes it) */
     finger(SDL_FINGERUP, 38, 600, 300);
     finger(SDL_FINGERDOWN, 36, 900, 300);

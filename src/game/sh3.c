@@ -133,9 +133,15 @@ static struct {
     uint32_t buf;  /* guest scratch: two points, a result, a matrix */
 } FC = {.inactive = 1000, .pitch = -0.1f};
 
-void game_set_free_camera(int on) {
-    if (FC.on != !!on) rt_log("camera: %s", on ? "free (the right stick)" : "the game's");
-    FC.on = !!on;
+/* VIEW in the touch tray: 0 FIXED (the game's cameras), 1 SHOULDER (FusionFix's modern camera, below), 2 BEHIND (the
+ * camera the Silent Hill 2 port has: straight behind her at her shoulders, 1.9 m back, no zoom or turn when aiming,
+ * the same turn speeds and pitch range; here it keeps out of walls with the game's own segment test, as SHOULDER) */
+void game_set_free_camera(int mode) {
+    static const char *const names[3] = {"the game's", "over the shoulder (the right stick)", "behind (the right stick)"};
+    if (mode < 0 || mode > 2) mode = 0;
+    if (FC.on != mode) rt_log("camera: %s", names[mode]);
+    if (FC.on != mode) FC.dist = 0, FC.have_orbit = 0;  /* the new framing from the start */
+    FC.on = mode;
 }
 int game_free_camera_active(void) { return FC.active; }
 
@@ -190,7 +196,7 @@ static void free_camera_update(void) {
     float dt = clampf(MEMF(PLAYER_DT), 0, 0.1f);
     int aiming = MEM8(AIMING) != 0;
     if (!FC.have_orbit || FC.inactive > 30) {  /* back from a cutscene or a while away: behind Heather */
-        FC.yaw = player_yaw, FC.pitch = -0.1f, FC.have_orbit = 1, FC.collision = 0;
+        FC.yaw = player_yaw, FC.pitch = FC.on == 2 ? -0.25f : -0.1f, FC.have_orbit = 1, FC.collision = 0;
     }
     FC.inactive = 0;
     /* the right stick, straight (LOOK's steps already ease the touch drag): 3.6 radians a second at full tilt */
@@ -198,11 +204,22 @@ static void free_camera_update(void) {
     if (!(rx > -2 && rx < 2)) rx = 0;
     if (!(ry > -2 && ry < 2)) ry = 0;
     float sx = rx, sy = ry, speed = 3.6f;
+    int behind = FC.on == 2;
     FC.yaw = wrap_angle(FC.yaw + sx * speed * dt);
-    FC.pitch = clampf(FC.pitch - sy * speed * 0.65f * dt, -0.9f, 1.0f);  /* the stick down looks down */
-    /* framing: further when walking, closer when aiming; the game's view is 2 atan(224 / 448) = 53 degrees high */
-    float t_dist = (aiming ? 1.0f : 1.75f) * METRE, t_sh = (aiming ? 0.48f : 0.38f) * METRE, t_h = (aiming ? 1.45f : 1.5f) * METRE;
-    float vertical = (60.0f - (aiming ? 10.0f : 0)) * PI_F / 180, t_zoom = 0.5f / tanf(vertical * 0.5f);
+    if (behind)  /* SH2's: 2.4 radians a second up and down, from 20 degrees up to 63 down (y down: negative looks down) */
+        FC.pitch = clampf(FC.pitch - sy * 2.4f * dt, -1.1f, 0.35f);
+    else
+        FC.pitch = clampf(FC.pitch - sy * speed * 0.65f * dt, -0.9f, 1.0f);  /* the stick down looks down */
+    /* framing. SHOULDER: further when walking, closer when aiming; the game's view is 2 atan(224 / 448) = 53 degrees
+     * high. BEHIND: SH2's, fixed: 1.9 m back from a point at her shoulders 0.3 m to her right, the game's own zoom */
+    float t_dist, t_sh, t_h, t_zoom;
+    if (behind) {
+        t_dist = 1.9f * METRE, t_sh = 0.3f * METRE, t_h = 1.45f * METRE, t_zoom = 1;
+    } else {
+        t_dist = (aiming ? 1.0f : 1.75f) * METRE, t_sh = (aiming ? 0.48f : 0.38f) * METRE, t_h = (aiming ? 1.45f : 1.5f) * METRE;
+        float vertical = (60.0f - (aiming ? 10.0f : 0)) * PI_F / 180;
+        t_zoom = 0.5f / tanf(vertical * 0.5f);
+    }
     if (FC.dist == 0) FC.dist = t_dist, FC.shoulder = t_sh, FC.height = t_h, FC.zoom = t_zoom;
     FC.dist = approach(FC.dist, t_dist, 8, dt);
     FC.shoulder = approach(FC.shoulder, t_sh, 8, dt);
@@ -279,7 +296,7 @@ void sub_0060CC90(void) {
 extern void sub_004D4700_gen(void);
 void sub_004D4700(void) {
     uint32_t p = player();
-    if (FC.active && p && MEM8(AIMING) && !MEM32(LOCKED_TARGET)) {
+    if (FC.active && FC.on == 1 && p && MEM8(AIMING) && !MEM32(LOCKED_TARGET)) {  /* (SHOULDER only: BEHIND is SH2's) */
         float fx = sinf(FC.yaw), fz = cosf(FC.yaw), target = atan2f(fx, fz), dt = MEMF(PLAYER_DT);
         float delta = wrap_angle(target - MEMF(p + 0x14)), k = 15 * dt < 1 ? 15 * dt : 1;
         MEMF(p + 0x14) = wrap_angle(fabsf(delta) < 0.01f ? target : MEMF(p + 0x14) + delta * k);
