@@ -74,7 +74,7 @@ enum { B_FIRE, B_AIM, B_ACTION, B_LIGHT, B_MAP, B_ITEMS, B_MENU, B_CAMERA, B_CHE
 static const char *const btn_label[N_BTN] = {"FIRE", "AIM", "ACTION", "", "MAP", "ITEMS", "MENU", "CAMERA", "",
                                              "", "", "", "", "OK", "BACK"};
 static const int btn_cluster[N_BTN] = {1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};  /* in the right thumb's cluster: drags look */
-enum { T_SENS, T_OPACITY, T_FPS, T_RATE, T_RES, T_CAMERA, T_CHEAT, T_CHEAT_BTN, T_ICON, T_CONTROLS, T_VIEW, N_TRAY };
+enum { T_SENS, T_OPACITY, T_FPS, T_RATE, T_RES, T_CAMERA, T_CHEAT, T_ICON, T_CONTROLS, T_VIEW, N_TRAY };
 enum { O_PHOTO, O_SELFIES, O_FREEZE, N_OPTS };  /* CAM's options, under the tray */
 static const int selfie_steps[] = {1, 3, 5};
 #define CAM_HOLD     500   /* CAMERA held this long: a selfie */
@@ -114,7 +114,7 @@ static struct {
     Uint32 tap_at;
     /* settings, kept in touch.cfg */
     int sens, opacity, show_fps, camera, classic, view;  /* view: VIEW is FREE */
-    int icon, icon_loaded, hide_cheat;  /* hide_cheat: CHEAT's button left off the top row (BTN in the tray) */
+    int icon, icon_loaded, hide_cheat;  /* hide_cheat: CHEAT's button left off the top row (CHEAT in the tray) */
     int icon_unused_;          /* ICON: which of CHEAT's pictures (game/emblem.c); which one is up, +1 */
     int rate30, res, res_started;  /* RATE: 30 instead of 60; RES 0-2 (as the game started: it applies at launch) */
     int shot;                       /* photos touch_draw takes of this frame: 1 the game's picture, 2 with the buttons */
@@ -182,7 +182,7 @@ static Circle button_at(int b) {
     case B_ITEMS: return (Circle){ix + TOP_R + 2 * TOP_R + 14.0f, top, TOP_R};
     case B_MENU: return (Circle){W - ix - TOP_R, top, TOP_R};
     case B_CHEAT: return (Circle){W - ix - TOP_R - 2 * TOP_R - 90.0f, top, TOP_R};
-    case B_CAMERA: return (Circle){W - ix - TOP_R - 4 * TOP_R - 104.0f, top, TOP_R};
+    case B_CAMERA: return (Circle){W * 0.5f, top, TOP_R};  /* the top row's middle */
     /* the menus' d-pad, left of OK (in FIRE's place) with BACK above it */
     case B_OK: return (Circle){fx, fy, 36.0f};
     case B_BACK: return (Circle){fx, fy - 92.0f, 28.0f};
@@ -214,7 +214,7 @@ static int shown(int b) {
     if (btn_cluster[b]) return s == SCREEN_PLAY;  /* the cluster: in play, whatever else */
     if (!atomic_load(&T.world)) return 0;  /* the title and its menus: none of the game's buttons */
     if (b == B_LIGHT) return atomic_load(&T.light) != 0;  /* 0: James has no flashlight yet */
-    if (b == B_CHEAT) return !T.hide_cheat;  /* BTN in the tray (the tray's CHEAT works either way) */
+    if (b == B_CHEAT) return !T.hide_cheat;  /* CHEAT in the tray shows or hides it */
     return 1;  /* MAP, ITEMS */
 }
 
@@ -418,11 +418,10 @@ static void use_tray(int t) {
     case T_OPACITY: T.opacity = (T.opacity + 1) % 5; break;
     case T_FPS: T.show_fps = !T.show_fps; T.tray = 0; break;
     case T_CAMERA: T.camera = !T.camera; T.tray = T.camopts = 0; break;  /* on letting go: held, it opens CAM's options */
-    case T_CHEAT: toggle_cheat(); T.tray = 0; break;
     case T_CONTROLS: T.classic = !T.classic; controls_set_classic(T.classic); break;
     case T_VIEW: T.view = (T.view + 1) % 3; game_set_free_camera(T.view); break;  /* FIXED, SHOULDER, BEHIND */
     case T_ICON: T.icon = (T.icon + 1) % 6; break;
-    case T_CHEAT_BTN: T.hide_cheat = !T.hide_cheat; break;  /* the picture changes at the next frame (load_cheat_image) */
+    case T_CHEAT: T.hide_cheat = !T.hide_cheat; break;  /* as the other ports: the tray shows or hides CHEAT; a hold on it switches the cheat */
     case T_RATE: if (game_set_frame_rate(T.rate30 ? 60 : 30) > 0) T.rate30 = !T.rate30; break;
     case T_RES: T.res = (T.res + 1) % 3; break;  /* the game's size is set as it starts: from the next launch */
     }
@@ -856,7 +855,6 @@ static void build(Uint32 now) {
             case T_OPACITY: snprintf(label, sizeof label, "OPAC\n%d%%", (int)(opacity_steps[T.opacity] * 100)); break;
             case T_FPS: snprintf(label, sizeof label, "FPS"); lit = T.show_fps; break;
             case T_CAMERA: snprintf(label, sizeof label, "CAM"); lit = T.camera; break;
-            case T_CHEAT: snprintf(label, sizeof label, "CHEAT\n%s", cheat_get() ? "ON" : "OFF"); lit = cheat_get(); break;
             case T_CONTROLS: snprintf(label, sizeof label, "CTRL\n%s", T.classic ? "CLASSIC" : "MODERN"); break;
             case T_VIEW: {
                 static const char *const views[3] = {"FIXED", "SHLDR", "BEHIND"};
@@ -864,7 +862,7 @@ static void build(Uint32 now) {
                 break;
             }
             case T_ICON: snprintf(label, sizeof label, "ICON\n%d", T.icon + 1); dim = !touchUiRender_HasImage() || T.hide_cheat; break;
-            case T_CHEAT_BTN: snprintf(label, sizeof label, "CHEAT\n%s", T.hide_cheat ? "HIDDEN" : "SHOWN"); lit = !T.hide_cheat; break;
+            case T_CHEAT: snprintf(label, sizeof label, "CHEAT"); lit = !T.hide_cheat; break;
             case T_RATE: {
                 int can = game_set_frame_rate(0) >= 0;
                 snprintf(label, sizeof label, "RATE\n%d", T.rate30 || !can ? 30 : 60); lit = !T.rate30 && can; dim = !can;

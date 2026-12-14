@@ -51,7 +51,7 @@ static int photos;
 void touch_save_photo(const unsigned char *rgba, int w, int h) { (void)rgba, (void)w, (void)h; photos++; }
 
 enum { B_FIRE, B_AIM, B_ACTION, B_LIGHT, B_MAP, B_ITEMS, B_MENU, B_CAMERA, B_CHEAT, B_UP, B_DOWN, B_LEFT, B_RIGHT, B_OK, B_BACK };
-enum { T_SENS, T_OPACITY, T_FPS, T_RATE, T_RES, T_CAMERA, T_CHEAT, T_CHEAT_BTN, T_ICON, T_CONTROLS, T_VIEW };
+enum { T_SENS, T_OPACITY, T_FPS, T_RATE, T_RES, T_CAMERA, T_CHEAT, T_ICON, T_CONTROLS, T_VIEW };
 
 static int W = 1280, H = 590, failures;
 static SDL_GameController *c;
@@ -71,6 +71,14 @@ static void finger(Uint32 type, SDL_FingerID id, float x, float y) {
     SDL_GameControllerUpdate();
 }
 static int SDLCALL watch(void *u, SDL_Event *e) { (void)u; touch_event(e); return 1; }
+static int cfg_has(const char *want) {
+    char line[128];
+    int found = 0;
+    FILE *f = fopen("touch.cfg", "r");
+    while (f && fgets(line, sizeof line, f)) found |= strncmp(line, want, strlen(want)) == 0;
+    if (f) fclose(f);
+    return found;
+}
 static void at(int b, float *x, float *y) { touch_control_center(b, x, y); }
 static void press(SDL_FingerID id, int b) { float x, y; at(b, &x, &y); finger(SDL_FINGERDOWN, id, x, y); }
 static void tick(void) { touch_tick(); SDL_JoystickUpdate(); SDL_GameControllerUpdate(); }
@@ -321,10 +329,10 @@ int main(int argc, char **argv) {
     check("and back to modern", classic == 0);
     finger(SDL_FINGERDOWN, 15, cx, cy);
     finger(SDL_FINGERUP, 15, cx, cy);
-    check("CHEAT turns the cheat on", cheat);
+    check("CHEAT in the tray hides the button, not the cheat", !cheat && cfg_has("hidecheat=1"));
     finger(SDL_FINGERDOWN, 15, cx, cy);
     finger(SDL_FINGERUP, 15, cx, cy);
-    check("and closes the tray (the next touch there is no CHEAT)", cheat);
+    check("and shows it again", !cheat && cfg_has("hidecheat=0"));
     finger(SDL_FINGERUP, 15, 0, 0);
     FILE *cfg = fopen("touch.cfg", "r");
     check("the settings are kept", cfg != NULL);
@@ -334,14 +342,19 @@ int main(int argc, char **argv) {
     press(18, B_CHEAT);
     finger(SDL_FINGERUP, 18, 0, 0);
     tick();
-    check("a tap on CHEAT does nothing", cheat == 1);
+    check("a tap on CHEAT does nothing", cheat == 0);
     press(18, B_CHEAT);
     SDL_Delay(520);
     tick();
-    check("held 0.5 s, CHEAT turns the cheat off", cheat == 0);
+    check("held 0.5 s, CHEAT turns the cheat on", cheat == 1);
     SDL_Delay(520);
     tick();
-    check("once a hold", cheat == 0);
+    check("once a hold", cheat == 1);
+    finger(SDL_FINGERUP, 18, 0, 0);
+    press(18, B_CHEAT);
+    SDL_Delay(520);
+    tick();
+    check("held again, off", cheat == 0);
     glClear(GL_COLOR_BUFFER_BIT);
     cheat = 1;
     touch_draw();
