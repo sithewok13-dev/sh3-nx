@@ -20,6 +20,7 @@
 #include <time.h>
 #include <dirent.h>
 #include "unzip.h"
+#include <CoreFoundation/CoreFoundation.h>
 
 void gl_context_open(void);  /* d3d8.c */
 
@@ -187,14 +188,27 @@ void ios_main_start(void) {
     rt_log("ios: window %dx%d pixels", w, h);
 }
 
+/* Main thread: waits ms in UIKit's run loop, not asleep. A main thread that sleeps between its event pumps (SDL's
+ * pump runs the run loop for only a few microseconds) is never seen idle by UIKit, which then holds touches back
+ * for seconds and lets them through in bursts; touches that come in during the wait are queued at once. */
+static void wait_run_loop(Uint32 ms) {
+    Uint64 until = SDL_GetTicks64() + ms, now;
+    while ((now = SDL_GetTicks64()) < until)
+        if (CFRunLoopRunInMode(kCFRunLoopDefaultMode, (until - now) / 1000.0, true) == kCFRunLoopRunFinished) {
+            SDL_Delay((Uint32)(until - now));  /* (no sources in the mode: nothing to wait for there) */
+            break;
+        }
+}
+
 /* Main thread, after the game thread started: never returns. SDL_PumpEvents runs UIKit's run loop
- * (touches, controllers, app events) and queues what it gets for rt_poll_event. */
+ * (touches, controllers, app events) and queues what it gets for rt_poll_event; between pumps the thread waits
+ * in the run loop too. */
 _Noreturn void ios_main_loop(void) {
     atomic_store(&game_running, 1);
     for (;;) {
         SDL_PumpEvents();
         touch_tick();
-        SDL_Delay(4);
+        wait_run_loop(4);
     }
 }
 
