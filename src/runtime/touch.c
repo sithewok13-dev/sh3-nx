@@ -213,7 +213,7 @@ static int shown(int b) {
     if (b == B_CAMERA) return T.camera;
     if (btn_cluster[b]) return s == SCREEN_PLAY;  /* the cluster: in play, whatever else */
     if (!atomic_load(&T.world)) return 0;  /* the title and its menus: none of the game's buttons */
-    if (b == B_LIGHT) return atomic_load(&T.light) != 0;  /* 0: James has no flashlight yet */
+    if (b == B_LIGHT) return atomic_load(&T.light) != 0;  /* 0: Heather has no flashlight yet */
     if (b == B_CHEAT) return !T.hide_cheat;  /* CHEAT in the tray shows or hides it */
     return 1;  /* MAP, ITEMS */
 }

@@ -147,9 +147,10 @@ int game_pause_tap(float y480);               /* a tap on the pause menu: its ro
 int game_set_frame_rate(int fps);             /* game/controls.c: 60 or 30 (0 only asks); 1 done, 0 not, -1 never */
 int game_cheat_image(int which, unsigned char **rgba, int *w, int *h);  /* game/emblem.c: CHEAT's picture (ICON) from the game files */
 void rt_mem_extent(uint32_t *img_lo, uint32_t *img_hi, uint32_t *heap_lo, uint32_t *heap_hi);  /* rt_core.c */
-void game_light_pressed(void);                /* game/controls.c: LIGHT pressed (the flashlight probe) */
+void game_light_pressed(void);                /* game/controls.c: LIGHT pressed (logs the light's state) */
 int game_in_world(void);                      /* game/controls.c: James is in a room (not the title) */
-int game_flashlight_on(void);                 /* game/controls.c: 0 James has none yet, 1 off, 2 on */
+int game_flashlight_on(void);                 /* game/controls.c: 0 Heather has none yet, 1 off, 2 on */
+int game_flashlight_state(uint8_t have_bits, uint16_t state_bits);  /* its rule, from the two guest values */
 int game_frame_size(int *w, int *h);          /* game/controls.c: the frame the cursor is measured in (0: none yet) */
 
 /* kernel32.c */
