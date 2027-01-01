@@ -252,10 +252,21 @@ static void on_signal(int sig, siginfo_t *si, void *uc) {
     crash_cb((uintptr_t)si->si_addr);
 }
 
-/* Each thread gets an alternate signal stack, so a stack overflow still reaches the handler. */
-static void alt_stack(void) {
-    stack_t ss = {.ss_sp = malloc(1 << 16), .ss_size = 1 << 16};
+/* Each thread gets an alternate signal stack, so a stack overflow still reaches the handler. The key's
+ * destructor gives it back when the thread ends (the game starts and ends threads as it plays). */
+static pthread_key_t alt_key;
+static pthread_once_t alt_once = PTHREAD_ONCE_INIT;
+static void alt_free(void *mem) {
+    stack_t ss = {.ss_flags = SS_DISABLE};
     sigaltstack(&ss, NULL);
+    free(mem);
+}
+static void alt_key_make(void) { pthread_key_create(&alt_key, alt_free); }
+static void alt_stack(void) {
+    pthread_once(&alt_once, alt_key_make);
+    stack_t ss = {.ss_sp = malloc(1 << 16), .ss_size = 1 << 16};
+    if (!ss.ss_sp || sigaltstack(&ss, NULL)) { free(ss.ss_sp); return; }
+    pthread_setspecific(alt_key, ss.ss_sp);
 }
 
 void host_crash_handlers(void (*on_crash)(uintptr_t addr)) {
