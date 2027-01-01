@@ -45,6 +45,9 @@ static void sound_init(void) {
     }
     if (f) fclose(f);
     if (!snd[SND_CURSOR].pcm || !snd[SND_OK].pcm) { rt_log("launcher: no menu sounds in sd.afs"); return; }
+#if defined(SH2_IOS) || defined(SH2_TOUCH)
+    touch_sound_release();  /* (iOS: one sound output) */
+#endif
     if ((snd_dev = SDL_OpenAudioDevice(NULL, 0, &spec, NULL, 0))) SDL_PauseAudioDevice(snd_dev, 0);  /* both 22 kHz mono */
     else rt_log("launcher: audio: %s", SDL_GetError());
 }

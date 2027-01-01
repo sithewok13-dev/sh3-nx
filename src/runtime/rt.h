@@ -115,6 +115,7 @@ void touch_save_photo(const unsigned char *rgba, int w, int h);  /* CAMERA: top 
 void touch_control_center(int b, float *x, float *y);           /* tests: a control's center in pixels */
 void touch_take_photo(int flash);            /* camera.c, game thread: a clean photo of this frame (flash: lit up) */
 void touch_sound_shutter(void);              /* touch_sound.c: CAMERA's shutter */
+void touch_sound_release(void);              /* touch_sound.c: frees the one sound output for the game's own */
 #endif
 
 /* camera.c: CAMERA's freeze, selfies and sweeps. The game thread is held inside its Present while they run. */
