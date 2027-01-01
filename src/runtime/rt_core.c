@@ -170,7 +170,7 @@ uint32_t galloc(uint32_t size) {
 
 static BlockHdr *hdr(uint32_t va) {
     BlockHdr *h = GPTR(va - sizeof(BlockHdr));
-    if (va < HEAP_LO || h->magic != BLOCK_MAGIC) rt_fatal("bad guest heap pointer %08X", va);
+    if (va < HEAP_LO || h->magic != BLOCK_MAGIC) rt_fatal("bad guest heap pointer %08X (magic %08X cls %u size %u)", va, va >= HEAP_LO ? h->magic : 0, va >= HEAP_LO ? h->cls : 0, va >= HEAP_LO ? h->req : 0);
     return h;
 }
 
@@ -188,8 +188,22 @@ static void release_block(uint32_t blk) {
     free_head[h->cls] = blk;
 }
 
+/* A block freed a second time while it still waits in the quarantine (its magic cleared, its header intact).
+ * Windows' heap shrugs this off, and the game does it: its save code frees one 24-byte block twice once a second
+ * save file exists (save, restart, save again, load). Left fatal, that load ended the game. */
+static int freed_again(uint32_t va) {
+    if (va < HEAP_LO + sizeof(BlockHdr) || va >= heap_top) return 0;
+    const BlockHdr *h = GPTR(va - sizeof(BlockHdr));
+    return h->magic == 0 && h->cls >= 5 && h->cls <= 32 && h->req < (1ull << h->cls);
+}
+
 void gfree(uint32_t va) {
     if (!va) return;
+    if (freed_again(va)) {
+        static int said;
+        if (!said++) rt_log("heap: block %08X freed twice (ignored, as Windows does)", va);
+        return;
+    }
     BlockHdr *h = hdr(va);
     pthread_mutex_lock(&heap_mx);
     h->magic = 0;
