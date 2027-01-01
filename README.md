@@ -198,6 +198,7 @@ build/linux/sh3 game
 | `SH3_STATS=1` | frame rate and guest heap |
 | `SH3_TRACE=1` | log every bridged Windows call |
 | `SH3_PEEK=va,...` / `SH3_POKE=frame:va=value` | log guest dwords every 60 frames / write one |
+| `SH3_WARP=stage[:room]` | a New Game starts in that stage (hex) instead of the opening: 14 apartment, 19-20 hospital, 21-23 amusement park, 24-27 church. Story flags stay a new game's |
 | `SH3_COVER=frame` / `-frame` | with a tracing build (`TRACE=$PWD/build/disasm/functions.json tools/regen.sh --recomp-only`), log the functions that run after that frame |
 | `SH3_ORACLE=va,n` | differential test of one function against Unicorn (`tools/oracle.py`) |
 

@@ -504,6 +504,20 @@ METHOD(dev_Present, 5) {
         MEM32(pva) = pval;
         if (rt_frame == (int)pf) rt_log("poke %08X = %08X", pva, pval);
     }
+    /* testing: SH3_WARP=stage[:room] starts a New Game in another stage. The first stage the game sets (0x22, the
+     * opening nightmare) is swapped for this one once, before its area loads. The stage byte is 0x70E66D9 (what
+     * sub_0060C590 returns), the room 0x70E66DA; the stage picks the area's data/bgXX.arc through the table at
+     * 0x6B7100. For reaching late areas on Linux; the story flags stay those of a new game. */
+    const char *warp = getenv("SH3_WARP");
+    static int warped;
+    unsigned wstage, wroom;
+    int wn = warp ? sscanf(warp, "%x:%x", &wstage, &wroom) : 0;
+    if (wn >= 1 && !warped && MEM8(0x70E66D9) == 0x22) {
+        MEM8(0x70E66D9) = (uint8_t)wstage;
+        if (wn == 2) MEM8(0x70E66DA) = (uint8_t)wroom;
+        warped = 1;
+        rt_log("warp: stage %02X room %02X", MEM8(0x70E66D9), MEM8(0x70E66DA));
+    }
     /* debugging: SH3_PEEK=va,va,... logs those guest dwords every 60 frames */
     const char *peek = getenv("SH3_PEEK");
     if (peek && rt_frame % 60 == 0) {

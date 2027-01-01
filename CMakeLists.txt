@@ -71,7 +71,7 @@ else()
   # SH2_GLES draws with OpenGL ES 3.0 instead, linked directly: what iOS has, and testable on Linux through mesa.
   option(SH2_GLES "Draw with OpenGL ES 3.0 (the iOS renderer)" OFF)
   find_package(SDL2 REQUIRED)
-  target_link_libraries(sh3 PRIVATE SDL2::SDL2 m pthread z)  # z: the emblem PNGs (game/emblem.c)
+  target_link_libraries(sh3 PRIVATE SDL2::SDL2 m pthread z)  # z: game/emblem.c reads the game's gzip archives
   # SH3_SANITIZE checks the runtime (src/runtime, win32, d3d8, game) with ASan, UBSan and LeakSanitizer. The
   # translated code is left alone: it only reaches guest memory, which those tools do not track.
   option(SH3_SANITIZE "AddressSanitizer, UBSan and LeakSanitizer on the runtime sources" OFF)

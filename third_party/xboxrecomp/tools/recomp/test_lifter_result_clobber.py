@@ -53,6 +53,7 @@ _PRELUDE = '''#include <stdint.h>
 static uint32_t eax, ecx;
 static uint32_t _fa, _fb;
 static int32_t _fas, _fbs;
+static uint32_t _zr;
 #define LO8(r)  ((uint8_t)((r) & 0xFF))
 #define LO16(r) ((uint16_t)((r) & 0xFFFF))
 #define SET_LO8(r, v)  ((r) = ((r) & 0xFFFFFF00u) | ((uint32_t)(uint8_t)(v)))
