@@ -132,6 +132,7 @@ static uint32_t image_lo, image_hi;  /* the loaded exe */
 typedef struct { uint32_t cls, req, magic, pad; } BlockHdr;
 #define BLOCK_MAGIC 0x53483248u
 static uint32_t heap_top = HEAP_LO, heap_committed = HEAP_LO, free_head[33];
+static uint32_t heap_live;  /* bytes in blocks the game holds (SH3_STATS) */
 /* What's committed of guest memory (the flashlight probe in game/controls.c reads within it). */
 void rt_mem_extent(uint32_t *img_lo, uint32_t *img_hi, uint32_t *heap_lo, uint32_t *heap_hi) {
     *img_lo = image_lo, *img_hi = image_hi, *heap_lo = HEAP_LO, *heap_hi = heap_committed;
@@ -159,6 +160,7 @@ uint32_t galloc(uint32_t size) {
             heap_committed = to;
         }
     }
+    heap_live += 1u << cls;
     pthread_mutex_unlock(&heap_mx);
     BlockHdr *h = GPTR(blk);
     *h = (BlockHdr){cls, size, BLOCK_MAGIC, 0};
@@ -191,6 +193,7 @@ void gfree(uint32_t va) {
     BlockHdr *h = hdr(va);
     pthread_mutex_lock(&heap_mx);
     h->magic = 0;
+    heap_live -= 1u << h->cls;
     if (q_count == QUARANTINE_SLOTS || q_bytes + (1u << h->cls) > QUARANTINE_BYTES) {
         while (q_count && (q_count == QUARANTINE_SLOTS || q_bytes + (1u << h->cls) > QUARANTINE_BYTES)) {
             uint32_t old = quarantine[q_head];
@@ -210,6 +213,7 @@ void gfree(uint32_t va) {
 
 uint32_t gsize(uint32_t va) { return hdr(va)->req; }
 uint32_t rt_heap_used(void) { return heap_top - HEAP_LO; }
+uint32_t rt_heap_live(void) { return heap_live; }
 
 uint32_t grealloc(uint32_t va, uint32_t size) {
     if (!va) return galloc(size);

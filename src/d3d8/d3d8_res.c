@@ -4,6 +4,8 @@
 
 static Res *table[1 << 16];
 static uint32_t next_slot = 1;
+static int n_live, n_gltex;  /* resources and GL textures alive (SH3_STATS) */
+void d3d_res_stats(int *res, int *tex) { *res = n_live, *tex = n_gltex; }
 
 /* NULL for NULL, and for anything that is not a live resource object (a released texture the game
  * still has bound, say), which is logged once. */
@@ -208,11 +210,12 @@ static Res *new_res(int kind, uint32_t vtable) {
     r->obj = com_new(vtable, 16);
     MEM32(r->obj + 4) = slot;
     table[slot] = r;
+    n_live++;
     return r;
 }
 
 static void free_res(Res *r) {
-    if (r->tex && !r->parent) glDeleteTextures(1, &r->tex);
+    if (r->tex && !r->parent) glDeleteTextures(1, &r->tex), n_gltex--;
     if (r->buf) glDeleteBuffers(1, &r->buf);
     if (r->mem) gfree(r->mem);
     for (int f = 0; f < 6; f++)
@@ -221,6 +224,7 @@ static void free_res(Res *r) {
     table[MEM32(r->obj + 4)] = NULL;
     gfree(r->obj);
     free(r);
+    n_live--;
 }
 
 void res_addref(uint32_t obj) {
@@ -301,6 +305,7 @@ static void gl_ensure(Res *t) {
     const Fmt *f = fmt_info(t->fmt);
     GLenum target = t->kind == RES_CUBE ? GL_TEXTURE_CUBE_MAP : GL_TEXTURE_2D;
     glGenTextures(1, &t->tex);
+    n_gltex++;
     glBindTexture(target, t->tex);
     uint32_t levels = t->kind == RES_SURFACE ? 1 : t->levels;
     glTexParameteri(target, GL_TEXTURE_MAX_LEVEL, levels - 1);

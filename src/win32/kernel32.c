@@ -1005,9 +1005,12 @@ WINAPI(VirtualAlloc, "VirtualAlloc", 4) {
     if (ARG(0)) return ARG(0) & ~0xFFFu;
     uint32_t raw = galloc(ARG(1) + 0x1000), va = (raw + 0xFFF) & ~0xFFFu;
     pthread_mutex_lock(&obj_mx);
-    for (int i = 0; i < 1024; i++)
-        if (!va_block[i][0]) { va_block[i][0] = va; va_block[i][1] = raw; break; }
+    int i = 0;
+    while (i < 1024 && va_block[i][0]) i++;
+    if (i < 1024) va_block[i][0] = va, va_block[i][1] = raw;
     pthread_mutex_unlock(&obj_mx);
+    static int told;  /* the block still works, but its VirtualFree will not give it back */
+    if (i == 1024 && !told++) rt_log("VirtualAlloc: more than 1024 blocks alive, later ones are never freed");
     return va;
 }
 WINAPI(VirtualFree, "VirtualFree", 3) {

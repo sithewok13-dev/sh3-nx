@@ -394,19 +394,30 @@ static void pad_state(uint32_t dev, uint32_t out, uint32_t size) {
  * seconds after start. */
 static int scripted_key(int scancode) {
     static Uint64 t0;
-    if (!t0) t0 = SDL_GetTicks64();
-    const char *k = getenv("SH3_KEYS");
-    double now = (SDL_GetTicks64() - t0) / 1000.0;
-    while (k && *k) {
-        char name[32] = "";
-        double at = 0, hold = 0.15;
-        int n = 0;
-        if (sscanf(k, "%lf:%31[^,+]%n", &at, name, &n) < 2) break;
-        k += n;
-        if (*k == '+' && sscanf(k, "+%lf%n", &hold, &n) == 1) k += n;
-        if (SDL_GetScancodeFromName(name) == scancode && now >= at && now < at + hold) return 1;
-        if (*k == ',') k++;
+    static struct { double at, hold; int scancode; } *ev;  /* parsed once: an hour's script is thousands */
+    static int n_ev = -1;
+    if (n_ev < 0) {
+        t0 = SDL_GetTicks64();
+        n_ev = 0;
+        const char *k = getenv("SH3_KEYS");
+        while (k && *k) {
+            char name[32] = "";
+            double at = 0, hold = 0.15;
+            int n = 0;
+            if (sscanf(k, "%lf:%31[^,+]%n", &at, name, &n) < 2) break;
+            k += n;
+            if (*k == '+' && sscanf(k, "+%lf%n", &hold, &n) == 1) k += n;
+            void *grown = realloc(ev, (n_ev + 1) * sizeof *ev);
+            if (!grown) break;
+            ev = grown;
+            ev[n_ev].at = at, ev[n_ev].hold = hold, ev[n_ev].scancode = SDL_GetScancodeFromName(name);
+            n_ev++;
+            if (*k == ',') k++;
+        }
     }
+    double now = (SDL_GetTicks64() - t0) / 1000.0;
+    for (int i = 0; i < n_ev; i++)
+        if (ev[i].scancode == scancode && now >= ev[i].at && now < ev[i].at + ev[i].hold) return 1;
     return 0;
 }
 
@@ -419,7 +430,7 @@ METHOD(dev_GetDeviceState, 3) {
         memset(GPTR(out), 0, size);
         int scripted = getenv("SH3_KEYS") != NULL;  /* a scripted run ignores the real keyboard */
         for (int i = 0; i < n; i++)
-            if ((scripted ? scripted_key(i) : k[i]) && dik[i] && dik[i] < size) *(uint8_t *)GPTR(out + dik[i]) = 0x80;
+            if (dik[i] && dik[i] < size && (scripted ? scripted_key(i) : k[i])) *(uint8_t *)GPTR(out + dik[i]) = 0x80;
     } else if (kind == DEV_PAD) pad_state(THIS, out, size);
     else memset(GPTR(out), 0, size);
     return 0;

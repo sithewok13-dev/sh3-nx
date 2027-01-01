@@ -61,6 +61,7 @@ uint32_t grealloc(uint32_t va, uint32_t size);
 uint32_t gsize(uint32_t va);
 uint32_t gstrdup(const char *s);
 uint32_t rt_heap_used(void);   /* bytes of the guest heap handed out so far */
+uint32_t rt_heap_live(void);   /* of those, bytes in blocks not freed (the rest wait on free lists) */
 recomp_func_t rt_resolve(uint32_t va);
 /* Calls guest code at va with args (pushed right to left). cdecl: we pop them; stdcall: the callee does. */
 uint32_t guest_call(uint32_t va, int nargs, const uint32_t *args, int stdcall);
@@ -126,6 +127,8 @@ int camera_state(void);                       /* 0, or the CAM_* asked for or ru
 void camera_orbit(float dx, float dy, float w);  /* a freeze's drag, in points, across a screen w wide */
 void camera_zoom(float factor);              /* a freeze's pinch: >1 the fingers moved apart */
 int dsound_overlay(const float *mono48k, int n);  /* dsound.c: a touch sound mixed into the game's (0: no game sound yet) */
+int dsound_live(void);                        /* dsound.c: sound buffers alive (SH3_STATS) */
+void d3d_res_stats(int *res, int *tex);       /* d3d8_res.c: D3D resources and their GL textures alive */
 void dsound_pause(int on);                    /* dsound.c: the game's sound held (the camera's freeze) */
 int game_player_head(float head[3], float facing[3]);
 void game_set_free_camera(int mode);          /* game/sh3.c: VIEW in the tray: 0 FIXED, 1 SHOULDER, 2 BEHIND */  /* game/controls.c: Heather's head and facing (world) */

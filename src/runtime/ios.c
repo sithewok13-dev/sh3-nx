@@ -86,9 +86,13 @@ static int SDLCALL app_events(void *unused, SDL_Event *e) {
         pthread_mutex_unlock(&gate_mx);
         rt_log("ios: back in the foreground");
         break;
-    case SDL_APP_LOWMEMORY:
-        rt_log("ios: low memory warning (guest heap %u MB)", rt_heap_used() >> 20);
+    case SDL_APP_LOWMEMORY: {
+        int res, tex;
+        d3d_res_stats(&res, &tex);
+        rt_log("ios: low memory warning (guest heap %u MB, %u MB of it live; %d D3D objects, %d GL textures, "
+               "%d sound buffers)", rt_heap_used() >> 20, rt_heap_live() >> 20, res, tex, dsound_live());
         break;
+    }
     case SDL_APP_TERMINATING:
         rt_log("ios: terminating");
         break;
