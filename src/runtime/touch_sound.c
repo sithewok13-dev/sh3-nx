@@ -74,20 +74,35 @@ float *touch_sound_make(int on, int *n) {
     return s;
 }
 
+/* A device of the overlay's own, only until the game's DirectSound is up (the launcher, or the game's first
+ * moments). iOS allows one sound output, so it is closed as soon as the game's mixer can take the sounds, and
+ * before DirectSound opens its own (touch_sound_release): kept open, it would leave the whole game silent. */
 static SDL_AudioDeviceID dev;
+static SDL_SpinLock dev_lock;  /* main thread (the tray) and game thread (the shutter, DirectSound) */
+
+void touch_sound_release(void) {
+    SDL_AtomicLock(&dev_lock);
+    SDL_AudioDeviceID d = dev;
+    dev = 0;
+    SDL_AtomicUnlock(&dev_lock);
+    if (d) SDL_CloseAudioDevice(d);
+}
 
 static void play(float *s, int n) {
     if (!s) return;
-    if (!dev && dsound_overlay(s, n)) { free(s); return; }  /* into the game's own sound (iOS: one output) */
+    if (dsound_overlay(s, n)) { free(s); touch_sound_release(); return; }  /* into the game's own sound */
+    SDL_AtomicLock(&dev_lock);
     if (!dev) {
-        if (!SDL_WasInit(SDL_INIT_AUDIO) && SDL_InitSubSystem(SDL_INIT_AUDIO)) { free(s); return; }
+        if (!SDL_WasInit(SDL_INIT_AUDIO) && SDL_InitSubSystem(SDL_INIT_AUDIO)) goto out;
         SDL_AudioSpec want = {.freq = RATE, .format = AUDIO_F32SYS, .channels = 1, .samples = 1024};
         dev = SDL_OpenAudioDevice(NULL, 0, &want, NULL, 0);
-        if (!dev) { rt_log("touch: no audio device for the buttons' sounds: %s", SDL_GetError()); free(s); return; }
+        if (!dev) { rt_log("touch: no audio device for the buttons' sounds: %s", SDL_GetError()); goto out; }
         SDL_PauseAudioDevice(dev, 0);
     }
     SDL_ClearQueuedAudio(dev);
     SDL_QueueAudio(dev, s, (Uint32)(n * sizeof *s));
+out:
+    SDL_AtomicUnlock(&dev_lock);
     free(s);
 }
 

@@ -114,8 +114,8 @@ static void mix(void *ud, Uint8 *stream, int len) {
     }
     if (held) frames = 0;  /* the game's sound stays where it is */
     for (int f = 0; f < frames && !track_paused && track_rd != track_wr; f++, track_rd++) {
-        out[2 * f] = track[2 * (track_rd % TRACK_FRAMES)];
-        out[2 * f + 1] = track[2 * (track_rd % TRACK_FRAMES) + 1];
+        out[2 * f] += track[2 * (track_rd % TRACK_FRAMES)];  /* over the overlay's sounds, not in their place */
+        out[2 * f + 1] += track[2 * (track_rd % TRACK_FRAMES) + 1];
     }
     for (int i = 0; i < MAX_BUFS; i++) {
         Buf *b = bufs[i];
@@ -492,6 +492,9 @@ WINAPI(DirectSoundCreate8, "DSOUND#11", 3) {
         ds_obj = com_new(vt_ds, 8);
         listener_obj = com_new(vt_listener, 8);
         SDL_InitSubSystem(SDL_INIT_AUDIO);
+#if defined(SH2_IOS) || defined(SH2_TOUCH)
+        touch_sound_release();  /* iOS has one sound output: a touch sound played before now must give it back */
+#endif
         SDL_AudioSpec want = {.freq = OUT_RATE, .format = AUDIO_F32SYS, .channels = 2, .samples = 1024, .callback = mix}, have;
         audio = SDL_OpenAudioDevice(NULL, 0, &want, &have, 0);
         if (audio) SDL_PauseAudioDevice(audio, 0);
