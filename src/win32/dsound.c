@@ -19,6 +19,8 @@ typedef struct {
 } Buf;
 
 static Buf *bufs[MAX_BUFS];
+static int n_bufs;
+int dsound_live(void) { return n_bufs; }
 static SDL_AudioDeviceID audio;
 static SDL_mutex *mx;
 static float lis_pos[3], lis_front[3] = {0, 0, 1}, lis_top[3] = {0, 1, 0}, rolloff = 1;
@@ -158,7 +160,33 @@ static void mix(void *ud, Uint8 *stream, int len) {
 }
 
 /* ---- IDirectSoundBuffer8 ---- */
-static uint32_t new_buffer(uint32_t desc);
+static uint32_t new_buffer(uint32_t desc, uint32_t share);
+
+#define DUPLICATE (1u << 31)  /* in Buf.flags: the sample memory is another buffer's */
+/* Release of any of a buffer's three interfaces, which share one count. The last one frees the buffer, its
+ * interfaces and, unless a duplicate still plays it, its sample memory (a duplicate then owns it). The
+ * primary buffer stays: CreateSoundBuffer hands the same one out again. */
+static uint32_t buf_release(uint32_t obj) {
+    Buf *b = buf_of(obj);
+    if (!b) return 0;
+    if (--b->refs > 0) return b->refs;
+    if (b->flags & 1) { b->refs = 1; return 0; }
+    SDL_LockMutex(mx);
+    bufs[MEM32(obj + 4)] = NULL;
+    n_bufs--;
+    int owner = !(b->flags & DUPLICATE);
+    for (int i = 0; owner && i < MAX_BUFS; i++)
+        if (bufs[i] && bufs[i]->mem == b->mem && (bufs[i]->flags & DUPLICATE)) bufs[i]->flags &= ~DUPLICATE, owner = 0;
+    SDL_UnlockMutex(mx);
+    if (owner) gfree(b->mem);
+    /* a late call through a released interface finds no buffer, not the next one given this slot */
+    MEM32(b->obj + 4) = MEM32(b->obj3d + 4) = MEM32(b->objnotify + 4) = 0xFFFFFFFFu;
+    gfree(b->obj);
+    gfree(b->obj3d);
+    gfree(b->objnotify);
+    free(b);
+    return 0;
+}
 
 METHOD(b_QueryInterface, 3) {
     Buf *b = BUF;
@@ -169,17 +197,8 @@ METHOD(b_QueryInterface, 3) {
     if (r) b->refs++;
     return r ? 0 : 0x80004002u;
 }
-METHOD(b_AddRef, 1) { return ++BUF->refs; }
-METHOD(b_Release, 1) {
-    Buf *b = BUF;
-    if (!b || --b->refs > 0) return b ? b->refs : 0;
-    SDL_LockMutex(mx);
-    bufs[MEM32(THIS + 4)] = NULL;
-    SDL_UnlockMutex(mx);
-    if (!(b->flags & 0x80000001u)) gfree(b->mem);  /* not the primary, not a duplicate */
-    free(b);
-    return 0;
-}
+METHOD(b_AddRef, 1) { Buf *b = BUF; return b ? ++b->refs : 0; }
+METHOD(b_Release, 1) { return buf_release(THIS); }
 METHOD(b_GetCaps, 2) {
     Buf *b = BUF;
     MEM32(ARG(1) + 4) = b->flags;
@@ -299,8 +318,8 @@ static const ComEntry buf_vt[] = {
 };
 
 /* ---- IDirectSound3DBuffer8 and IDirectSoundNotify: share the buffer's slot at +4 ---- */
-METHOD(s3_AddRef, 1) { return ++BUF->refs; }
-METHOD(s3_Release, 1) { return --BUF->refs; }
+METHOD(s3_AddRef, 1) { Buf *b = BUF; return b ? ++b->refs : 0; }
+METHOD(s3_Release, 1) { return buf_release(THIS); }
 METHOD(s3_QueryInterface, 3) { return b_QueryInterface_impl(); }
 METHOD(s3_SetPosition, 5) { Buf *b = BUF; b->x = ARGF(1); b->y = ARGF(2); b->z = ARGF(3); return 0; }
 METHOD(s3_SetMinDistance, 3) { BUF->mindist = ARGF(1); return 0; }
@@ -382,7 +401,7 @@ static const ComEntry listener_vt[] = {
 /* ---- IDirectSound8 ---- */
 
 /* DSBUFFERDESC: dwSize, dwFlags, dwBufferBytes, dwReserved, lpwfxFormat. */
-static uint32_t new_buffer(uint32_t desc) {
+static uint32_t new_buffer(uint32_t desc, uint32_t share) {
     uint32_t flags = MEM32(desc + 4), wfx = MEM32(desc + 16);
     if ((flags & 1) && primary_obj) return primary_obj;
     Buf *b = calloc(1, sizeof *b);
@@ -395,8 +414,11 @@ static uint32_t new_buffer(uint32_t desc) {
         b->rate = MEM32(wfx + 4);
         b->bits = *(uint16_t *)GPTR(wfx + 14);
     }
-    b->mem = galloc(b->size);
-    if (b->bits == 8) memset(GPTR(b->mem), 0x80, b->size);
+    if (share) b->mem = share, b->flags |= DUPLICATE;  /* duplicates share the sample memory */
+    else {
+        b->mem = galloc(b->size);
+        if (b->bits == 8) memset(GPTR(b->mem), 0x80, b->size);
+    }
     if (rt_trace || getenv("SH3_WAV"))
         rt_log("sound buffer: %u bytes, %d ch, %d Hz, %d bit, flags %X", b->size, b->channels, b->rate, b->bits, flags);
     b->refs = 1;
@@ -407,6 +429,7 @@ static uint32_t new_buffer(uint32_t desc) {
     for (int i = 0; i < MAX_BUFS && slot < 0; i++) if (!bufs[i]) slot = i;
     if (slot < 0) rt_fatal("too many sound buffers");
     bufs[slot] = b;
+    n_bufs++;
     SDL_UnlockMutex(mx);
     b->obj = com_new(vt_buf, 16);
     b->obj3d = com_new(vt_3d, 16);
@@ -424,7 +447,7 @@ METHOD(ds_QueryInterface, 3) {
 }
 METHOD(ds_AddRef, 1) { return 1; }
 METHOD(ds_Release, 1) { return 0; }
-METHOD(ds_CreateSoundBuffer, 4) { MEM32(ARG(2)) = new_buffer(ARG(1)); return 0; }
+METHOD(ds_CreateSoundBuffer, 4) { MEM32(ARG(2)) = new_buffer(ARG(1), 0); return 0; }
 METHOD(ds_GetCaps, 2) { memset(GPTR(ARG(1) + 4), 0, 92); MEM32(ARG(1) + 4) = 0xF5F; return 0; }
 METHOD(ds_DuplicateSoundBuffer, 3) {
     Buf *src = buf_of(ARG(1));
@@ -437,11 +460,7 @@ METHOD(ds_DuplicateSoundBuffer, 3) {
     MEM32(desc + 4) = src->flags;
     MEM32(desc + 8) = src->size;
     MEM32(desc + 16) = wfx;
-    uint32_t o = new_buffer(desc);
-    Buf *d = buf_of(o);
-    gfree(d->mem);
-    d->mem = src->mem;   /* duplicates share the sample memory */
-    d->flags |= 1u << 31;
+    uint32_t o = new_buffer(desc, src->mem);
     gfree(wfx);
     gfree(desc);
     MEM32(ARG(2)) = o;
