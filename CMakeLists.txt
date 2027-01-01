@@ -71,7 +71,9 @@ else()
   # SH2_GLES draws with OpenGL ES 3.0 instead, linked directly: what iOS has, and testable on Linux through mesa.
   option(SH2_GLES "Draw with OpenGL ES 3.0 (the iOS renderer)" OFF)
   find_package(SDL2 REQUIRED)
-  target_link_libraries(sh3 PRIVATE SDL2::SDL2 m pthread)
+  # zlib: src/game/emblem.c reads data/arc.arc (gzip) on every platform
+  find_package(ZLIB REQUIRED)
+  target_link_libraries(sh3 PRIVATE SDL2::SDL2 ZLIB::ZLIB m pthread)
   if(SH2_GLES)
     target_compile_definitions(sh3 PRIVATE SH2_GLES)
     find_package(PkgConfig REQUIRED)
