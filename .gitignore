@@ -8,3 +8,4 @@ dist/
 *.nro
 sh3-progs.bin
 icon.jpg.bak
+sh3-crash.log
