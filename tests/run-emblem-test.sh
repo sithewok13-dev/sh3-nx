@@ -33,6 +33,7 @@ PY
 cat > "$OUT/t.c" <<'C'
 #include <stdarg.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <unistd.h>
 void rt_log(const char *f, ...) { va_list a; va_start(a, f); vprintf(f, a); va_end(a); puts(""); }
 int game_cheat_image(int which, unsigned char **rgba, int *w, int *h);
@@ -49,6 +50,7 @@ int main(int argc, char **argv) {
     unsigned char *q;
     CHECK("ICON 4: the same as a shape, white, its plain middle clear", game_cheat_image(3, &q, &w, &h) &&
           q[4 * (64 * w + 64)] == 255 && q[4 * (64 * w + 64) + 3] == 0 && q[3] > 0);
+    free(p), free(q);  /* the caller owns the pictures (a leak check runs this under LeakSanitizer) */
     CHECK("ICON 2: its textures aren't 512 x 512 here, so nothing", !game_cheat_image(1, &q, &w, &h));
     CHECK("ICON 3: no pic.arc here, so nothing", !game_cheat_image(2, &q, &w, &h));
     puts(fails ? "FAILED" : "PASS");
