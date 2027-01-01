@@ -41,6 +41,7 @@ typedef struct Res {
 Res *res_of(uint32_t obj);       /* NULL for a NULL object */
 void res_addref(uint32_t obj);
 void res_release(uint32_t obj);
+void d3d_res_stats(int *res, int *tex);  /* resources and their GL textures alive (SH3_STATS) */
 
 /* Texture stage, render state and transform indices used by the shaders. */
 #define RS_COUNT 256

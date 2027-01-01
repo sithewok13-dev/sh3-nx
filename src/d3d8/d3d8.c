@@ -481,7 +481,19 @@ METHOD(dev_Present, 5) {
     static int stat_frames;
     if (getenv("SH3_STATS") && ++stat_frames == 120) {  /* debugging: FPS and guest heap */
         Uint64 now = SDL_GetTicks64();
-        if (stat_t0) rt_log("stats: %.1f fps, guest heap %u MB", 120000.0 / (now - stat_t0), rt_heap_used() >> 20);
+        if (stat_t0) {
+            int res, tex;
+            d3d_res_stats(&res, &tex);
+            long rss = 0;
+#ifdef __linux__
+            FILE *f = fopen("/proc/self/statm", "r");
+            if (f) { long vm; if (fscanf(f, "%ld %ld", &vm, &rss) != 2) rss = 0; fclose(f); }
+            rss = rss * 4096 >> 20;
+#endif
+            rt_log("stats: %.1f fps, guest heap %u MB (%u MB live), %d D3D objects, %d GL textures, %d sound buffers, "
+                   "rss %ld MB", 120000.0 / (now - stat_t0), rt_heap_used() >> 20, rt_heap_live() >> 20, res, tex,
+                   dsound_live(), rss);
+        }
         stat_t0 = now;
         stat_frames = 0;
     }
