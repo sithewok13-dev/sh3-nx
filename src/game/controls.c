@@ -28,77 +28,42 @@ void controls_set_classic(int on) {
 
 /* Game thread, once per presented frame (d3d8.c): holds the tray's choice, so the game's options can't undo it. */
 static void frame_rate_tick(void);
-/* ---- a probe for the flashlight's switch (not found in the code yet) ----
- * Each press of the touch overlay's LIGHT (touch.c calls game_light_pressed) is followed, 45 frames later, by a
- * snapshot of the exe's globals past its code, the big table at 0x07000000 and the start of the heap. Snapshots
- * after odd and after even presses are kept apart; a byte stays a candidate while it reads the same after every
- * press of one parity and differs between the two, the way a light switch does. sh3.log gets the count and the
- * first candidates after each press ("light probe"), so six or so presses while walking narrow it down. */
-#include <stdlib.h>
+/* LIGHT pressed (touch.c): 45 frames later sh3.log gets what game_flashlight_on reads then ("light: on"), so a
+ * phone's log shows whether the picture follows the game. */
 static volatile int light_presses;
 void game_light_pressed(void) { light_presses++; }
-extern uint32_t g_xbox_code_hi;  /* rt_core.c: the end of the exe's code */
-#define N_PROBE 3
-static void light_probe_tick(void) {
-    static int seen, wait, have[2], started, failed;
-    static uint32_t lo[N_PROBE], len[N_PROBE], total;
-    static uint8_t *snap[2], *cand;  /* snap[parity]: the areas end to end; cand: a bit a byte */
-    if (!rt_game_loaded || failed) return;
+static void light_log_tick(void) {
+    static int seen, wait;
     if (light_presses != seen) { seen = light_presses, wait = 45; return; }
     if (!wait || --wait) return;
-    if (!started) {
-        uint32_t il, ih, hl, hh;
-        rt_mem_extent(&il, &ih, &hl, &hh);
-        uint32_t want[N_PROBE][2] = {{g_xbox_code_hi, 0x00E00000u}, {0x07000000u, 0x07400000u}, {hl, hl + 0x01000000u}};
-        for (int i = 0; i < N_PROBE; i++) {
-            uint32_t a = want[i][0], z = want[i][1];
-            uint32_t top = i < 2 ? ih : hh;
-            if (a < il && i < 2) a = il;
-            if (z > top) z = top;
-            lo[i] = a, len[i] = z > a ? z - a : 0, total += len[i];
-        }
-        snap[0] = malloc(total), snap[1] = malloc(total), cand = malloc(total / 8 + 1);
-        if (!snap[0] || !snap[1] || !cand) { failed = 1; rt_log("light probe: no memory for %u bytes", total * 2); return; }
-        memset(cand, 0xFF, total / 8 + 1);
-        started = 1;
-        rt_log("light probe: watching %u bytes (%08X+%X, %08X+%X, %08X+%X)", total, lo[0], len[0], lo[1], len[1], lo[2], len[2]);
-    }
-    int par = seen & 1;
-    uint8_t *same = snap[par], *other = snap[!par];
-    uint32_t n_cand = 0, o = 0;
-    char line[640];
-    int n = snprintf(line, sizeof line, "light probe (press %d):", seen);
-    for (int i = 0; i < N_PROBE; i++) {
-        const uint8_t *now = GPTR(lo[i]);
-        for (uint32_t k = 0; k < len[i]; k++, o++) {
-            uint8_t v = now[k];
-            if (cand[o >> 3] & (1 << (o & 7))) {
-                int keep = (!have[par] || same[o] == v) && (!have[!par] || other[o] != v);
-                if (!keep) cand[o >> 3] &= ~(1 << (o & 7));
-                else if (have[0] || have[1]) {
-                    if (have[!par] && ++n_cand <= 40 && n < (int)sizeof line - 24)
-                        n += snprintf(line + n, sizeof line - n, " %X:%d/%d", lo[i] + k, other[o], v);
-                }
-            }
-            same[o] = v;
-        }
-    }
-    have[par] = 1;
-    if (have[!par]) rt_log("%s (%u left)", line, n_cand);
-    else rt_log("light probe (press %d): first snapshot", seen);
+    static const char *const names[3] = {"none yet", "off", "on"};
+    rt_log("light: %s", names[game_flashlight_on()]);
 }
 
 void controls_tick(void) {
-    light_probe_tick();
+    light_log_tick();
     frame_rate_tick();
     if (!chosen || !rt_game_loaded || !MEM32(PLAYER_PTR)) return;
     uint8_t want = classic ? 0 : 1;
     if (MEM8(CONTROL_TYPE) != want) MEM8(CONTROL_TYPE) = want;
 }
 
-/* The flashlight for LIGHT's picture: 0 none yet (hidden), 1 off, 2 on. SH3's switch and whether Heather has
- * the light aren't found yet, so it shows, drawn off (its button still toggles the light). */
-int game_flashlight_on(void) { return rt_game_loaded && MEM32(PLAYER_PTR) ? 1 : 0; }
+/* The flashlight for LIGHT's picture: 0 none yet (hidden), 1 off, 2 on. Read in the generated code:
+ *   0x712CA84  bit 2: Heather has the light (sub_00496B10, the switch, and the LIGHT handler in sub_004B9E70 do
+ *              nothing without it)
+ *   0x712CABC  bits 0-1: its state, 0 off, 1 on, 2 turning on, 3 turning off (sub_00496BE0 fades 0x712CAC4, the
+ *              beam's strength, toward 1 or 0 and then settles on 1 or 0; sub_00496B10 flips it) */
+#define LIGHT_HAVE  0x0712CA84u
+#define LIGHT_STATE 0x0712CABCu
+int game_flashlight_state(uint8_t have_bits, uint16_t state_bits) {
+    if (!(have_bits & 4)) return 0;
+    int s = state_bits & 3;
+    return s == 1 || s == 2 ? 2 : 1;
+}
+int game_flashlight_on(void) {
+    if (!rt_game_loaded || !MEM32(PLAYER_PTR)) return 0;
+    return game_flashlight_state(MEM8(LIGHT_HAVE), MEM16(LIGHT_STATE));
+}
 
 /* Before the game is loaded (the launcher draws the overlay too) none of its memory is there to read. */
 int game_screen(void) {
