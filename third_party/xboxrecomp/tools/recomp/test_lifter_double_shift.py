@@ -40,6 +40,7 @@ static uint32_t eax, edx, ecx;
  * translator declares per function; declare it here too. */
 static uint32_t _fa;
 static int32_t _fas;
+static uint32_t _zr;
 #define LO8(v) ((uint8_t)(v))
 '''
 

@@ -69,6 +69,7 @@ PRELUDE = r"""
    has since overwritten. */
 static uint32_t _fa, _fb;
 static int32_t _fas, _fbs;
+static uint32_t _zr;
 static uint8_t g_ram[64];
 #define MEM8(a)  (*(volatile uint8_t *)(g_ram + (a)))
 #define MEM16(a) (*(volatile uint16_t *)(g_ram + (a)))

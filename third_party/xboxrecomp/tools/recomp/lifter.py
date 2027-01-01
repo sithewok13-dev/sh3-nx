@@ -2184,13 +2184,17 @@ class Lifter:
         if len(ops) < 2:
             return [f"/* shift: bad operands */"]
         dst = _fmt_operand_read(ops[0])
-        cnt = _fmt_operand_read(ops[1])
+        # x86 masks the count to five bits for 8-, 16- and 32-bit operands. Unmasked, "shl eax, cl" with cl = 32
+        # or more is a C shift of the operand's full width or past it: undefined, so the compiler may assume it
+        # never happens (UBSan caught 1 << 32 and 1 << 34 in the game, sub_0049B2E0 and its neighbour).
+        cnt = f"(({_fmt_operand_read(ops[1])}) & 31u)"
         out = []
         if self.needs_cf:
             w = (_operand_width(ops[0]) or 4) * 8
-            # CF is the last bit shifted out; a zero count leaves CF alone.
+            # CF is the last bit shifted out; a zero count leaves CF alone. Past the operand's width Intel leaves
+            # CF undefined, and the bit index below would go negative: CF is left alone there too.
             bit = f"({cnt}) - 1" if c_op == ">>" else f"{w} - ({cnt})"
-            out.append(f"if ({cnt}) _cf = (int)((({dst}) >> ({bit})) & 1);")
+            out.append(f"if ({cnt} && {cnt} <= {w}u) _cf = (int)((({dst}) >> ({bit})) & 1);")
         out.append(_fmt_operand_write(ops[0], f"{dst} {c_op} {cnt}"))
         out.append(self._result_snapshot(ops, "shift"))
         return out
