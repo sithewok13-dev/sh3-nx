@@ -2184,7 +2184,10 @@ class Lifter:
         if len(ops) < 2:
             return [f"/* shift: bad operands */"]
         dst = _fmt_operand_read(ops[0])
-        cnt = _fmt_operand_read(ops[1])
+        # x86 masks the count to five bits for 8-, 16- and 32-bit operands, and C leaves a shift of 32 or more
+        # UNDEFINED (the compiler is entitled to assume it never happens): "shr eax, cl" with cl = 32, as the
+        # save checksum's rotate (0x20 - n, n & 31 == 0) does, must shift by nothing.
+        cnt = f"(({_fmt_operand_read(ops[1])}) & 31u)"
         out = []
         if self.needs_cf:
             w = (_operand_width(ops[0]) or 4) * 8
